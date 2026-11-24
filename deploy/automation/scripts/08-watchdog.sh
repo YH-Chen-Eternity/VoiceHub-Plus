@@ -96,6 +96,11 @@ WAF_FAIL_FILE="$STATE_DIR/waf-fail"
 WAF_RESTART_AT_FILE="$STATE_DIR/waf-last-restart"
 WAF_MAX_FAILS=${VH_WAF_MAX_FAILS:-3}
 WAF_COOLDOWN=${VH_WAF_RESTART_COOLDOWN:-600}
+# 熔断：单轮最多重启次数，超过后进入长冷却，避免「每 10 分钟重启一次」的风暴与告警刷屏
+WAF_MAX_RESTARTS=${VH_WAF_MAX_RESTARTS:-3}
+WAF_CIRCUIT_COOLDOWN=${VH_WAF_CIRCUIT_COOLDOWN:-3600}
+WAF_RESTART_COUNT_FILE="$STATE_DIR/waf-restart-count"
+WAF_CIRCUIT_AT="$STATE_DIR/waf-circuit-at"
 SAFELINE_HOME=${VH_SAFELINE_HOME:-/data/safeline}
 # 未恢复时以非 0 退出，让 systemctl status / 监控看到失败（日志与邮件之外的第二信号）
 RC=0
@@ -118,8 +123,21 @@ notify() {
 
 state() { docker inspect -f '{{.State.Status}}' "$1" 2>/dev/null; }
 app_ok() { curl -fsS -m 5 -o /dev/null "$APP_URL"; }
-# 经本地 tengine 走域名访问：--resolve 固定回源到 127.0.0.1，证书仍按域名校验
-waf_ok() { curl -fsS -m 8 --resolve "$WAF_HOST:$WAF_PORT:127.0.0.1" -o /dev/null "$WAF_URL"; }
+# 经本地 tengine 走域名访问：--resolve 固定回源到 127.0.0.1，证书仍按域名校验。
+# 单次探测内部重试 3 次（间隔 3s）消除瞬时抖动；校验响应体确为应用健康 JSON，
+# 避免把 WAF 人机挑战页/网关错误页（可能返回 200）误判为「可达」，也避免单次抖动误判不可达。
+waf_ok() {
+  local i body
+  for i in 1 2 3; do
+    body=$(curl -fsS -m 8 --resolve "$WAF_HOST:$WAF_PORT:127.0.0.1" "$WAF_URL" 2>/dev/null) && {
+      case "$body" in
+        *'"status":"ok"'*|*'"status": "ok"'*) return 0 ;;
+      esac
+    }
+    [ "$i" -lt 3 ] && sleep 3
+  done
+  return 1
+}
 
 # ---- 1) 应用存活：连续失败达阈值后重启（带冷却，防重启风暴）----
 if app_ok; then
@@ -186,6 +204,9 @@ if [ -n "$WAF_URL" ] && [ -n "$WAF_HOST" ]; then
     prev=$(cat "$WAF_FAIL_FILE" 2>/dev/null || echo 0)
     [ "${prev:-0}" -ge "$WAF_MAX_FAILS" ] && log "WAF 入口恢复可达（此前连续失败 $prev 次）"
     echo 0 > "$WAF_FAIL_FILE"
+    # 恢复后重置重启计数与熔断状态，让下一轮故障能正常触发恢复
+    echo 0 > "$WAF_RESTART_COUNT_FILE"
+    rm -f "$WAF_CIRCUIT_AT"
   else
     wf=$(( $(cat "$WAF_FAIL_FILE" 2>/dev/null || echo 0) + 1 ))
     echo "$wf" > "$WAF_FAIL_FILE"
@@ -200,38 +221,69 @@ if [ -n "$WAF_URL" ] && [ -n "$WAF_HOST" ]; then
         log "应用直连同时异常，交由应用恢复逻辑处理，暂不重启 tengine"
       else
         now=$(date +%s)
-        last=$(cat "$WAF_RESTART_AT_FILE" 2>/dev/null || echo 0)
-        if [ $((now - last)) -lt "$WAF_COOLDOWN" ]; then
-          log "距上次重启 tengine 不足 ${WAF_COOLDOWN}s，跳过本次重启"
+        circuit_at=$(cat "$WAF_CIRCUIT_AT" 2>/dev/null || echo 0)
+        in_circuit=0
+        if [ "$circuit_at" -gt 0 ]; then
+          if [ $((now - circuit_at)) -lt "$WAF_CIRCUIT_COOLDOWN" ]; then
+            in_circuit=1
+          else
+            # 熔断期满：清状态、重置计数，重新进入正常恢复流程
+            rm -f "$WAF_CIRCUIT_AT"
+            echo 0 > "$WAF_RESTART_COUNT_FILE"
+            log "WAF 熔断冷却期满，重置重启计数并重新尝试恢复"
+          fi
+        fi
+        if [ "$in_circuit" -eq 1 ]; then
+          left=$(( (WAF_CIRCUIT_COOLDOWN - now + circuit_at) / 60 ))
+          [ "$left" -lt 1 ] && left=1
+          log "WAF 熔断冷却中（约剩余 ${left} 分钟），跳过本次重启与告警"
         else
-          log "应用健康但 WAF 不可达，重启 safeline-tengine"
-          echo "$now" > "$WAF_RESTART_AT_FILE"
-          if docker restart safeline-tengine >/dev/null 2>&1; then
-            for _ in $(seq 1 12); do
-              sleep 5
-              waf_ok && break
-            done
-            if waf_ok; then
-              echo 0 > "$WAF_FAIL_FILE"
-              log "重启 tengine 后 WAF 恢复可达"
-              notify "[VoiceHub] WAF 入口已自动重启恢复" "时间：$TS
+          rcnt=$(cat "$WAF_RESTART_COUNT_FILE" 2>/dev/null || echo 0)
+          if [ "$rcnt" -ge "$WAF_MAX_RESTARTS" ]; then
+            # 达到单轮重启上限：进入熔断，只告警一次，停止重启风暴与刷屏
+            echo "$now" > "$WAF_CIRCUIT_AT"
+            RC=1
+            log "WAF 连续重启 $rcnt 次仍不可达，进入 ${WAF_CIRCUIT_COOLDOWN}s 熔断，停止重启风暴"
+            notify "[VoiceHub] WAF 入口多次自愈失败，已熔断" "时间：$TS
+连续失败：$wf 次
+本轮已重启 tengine：$rcnt 次
+动作：暂停自动重启 ${WAF_CIRCUIT_COOLDOWN}s，避免重启风暴
+结果：仍不可达，请登录主机检查 docker logs safeline-tengine 与 detector 日志"
+          else
+            last=$(cat "$WAF_RESTART_AT_FILE" 2>/dev/null || echo 0)
+            if [ $((now - last)) -lt "$WAF_COOLDOWN" ]; then
+              log "距上次重启 tengine 不足 ${WAF_COOLDOWN}s，跳过本次重启"
+            else
+              log "应用健康但 WAF 不可达，重启 safeline-tengine（本轮第 $((rcnt + 1)) 次）"
+              echo "$now" > "$WAF_RESTART_AT_FILE"
+              echo "$((rcnt + 1))" > "$WAF_RESTART_COUNT_FILE"
+              if docker restart safeline-tengine >/dev/null 2>&1; then
+                # tcd 就绪较慢，等待从 60s 延长到 120s
+                for _ in $(seq 1 24); do
+                  sleep 5
+                  waf_ok && break
+                done
+                if waf_ok; then
+                  echo 0 > "$WAF_FAIL_FILE"
+                  echo 0 > "$WAF_RESTART_COUNT_FILE"
+                  rm -f "$WAF_CIRCUIT_AT"
+                  log "重启 tengine 后 WAF 恢复可达"
+                  notify "[VoiceHub] WAF 入口已自动重启恢复" "时间：$TS
 连续失败：$wf 次
 动作：docker restart safeline-tengine
 结果：经 WAF 访问恢复 200"
-            else
-              RC=1
-              log "重启 tengine 后仍不可达，需人工介入"
-              notify "[VoiceHub] WAF 入口自动恢复失败" "时间：$TS
-连续失败：$wf 次
-动作：docker restart safeline-tengine
-结果：仍不可达，请登录主机检查 docker logs safeline-tengine"
-            fi
-          else
-            RC=1
-            log "tengine 重启命令失败"
-            notify "[VoiceHub] WAF 容器重启失败" "时间：$TS
+                else
+                  RC=1
+                  log "重启 tengine 后仍不可达，本轮已重启 $((rcnt + 1))/$WAF_MAX_RESTARTS 次"
+                fi
+              else
+                RC=1
+                log "tengine 重启命令失败"
+                notify "[VoiceHub] WAF 容器重启失败" "时间：$TS
 容器：safeline-tengine
 请检查 docker 权限与该容器状态"
+              fi
+            fi
           fi
         fi
       fi
