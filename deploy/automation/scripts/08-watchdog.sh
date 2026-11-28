@@ -351,19 +351,31 @@ done
 
 # ---- 4) 内存保护：占用超阈值时告警（含占用最高的容器），仅告警不重启 ----
 # 只发日志与邮件、不置 RC=1：内存高水位常为持续状态，让监控长期红会掩盖真正的故障信号
-mem_pct() { free 2>/dev/null | awk '/^Mem:/ && $2>0 {printf "%d", ($3*100)/$2}'; }
+# 用 MemAvailable 算真实占用：free 的 used 把 buff/cache 计入，在缓存大的机器上会虚高误报；
+# MemAvailable 已扣除可回收缓存，更贴近「应用真正拿不到内存」的压力。
+mem_pct() {
+  awk '/MemTotal/{t=$2}/MemAvailable/{a=$2}END{if(t>0)printf "%d",(t-a)*100/t}' /proc/meminfo 2>/dev/null
+}
+swap_pct() {
+  awk '/SwapTotal/{t=$2}/SwapFree/{f=$2}END{if(t>0)printf "%d",(t-f)*100/t}' /proc/meminfo 2>/dev/null
+}
 mem_used=$(mem_pct)
+swap_used=$(swap_pct)
 if [[ "${mem_used:-}" =~ ^[0-9]+$ ]] && [ "$mem_used" -ge "$MEM_MAX" ]; then
   now=$(date +%s)
   last=$(cat "$MEM_ALERT_AT" 2>/dev/null || echo 0)
   if [ $((now - last)) -ge "$MEM_ALERT_COOLDOWN" ]; then
     echo "$now" > "$MEM_ALERT_AT"
-    top=$(docker stats --no-stream --format '{{.Name}}={{.MemUsage}}({{.MemPerc}})' 2>/dev/null | head -5 | paste -sd' ' -)
-    log "内存占用 ${mem_used}% ≥ ${MEM_MAX}%：$top"
+    # 按内存占比降序列出，避免 head -5 取到 docker 默认顺序而漏掉真正的大头
+    top=$(docker stats --no-stream --format '{{.MemPerc}}|{{.Name}}|{{.MemUsage}}' 2>/dev/null \
+            | sed 's/%//' | sort -t'|' -k1,1gr | head -5 \
+            | awk -F'|' '{gsub(/^ +| +$/,"",$1); printf "%s=%s(%s%%) ",$2,$3,$1}' | sed 's/ $//')
+    log "内存占用 ${mem_used}% ≥ ${MEM_MAX}%（swap ${swap_used}%，按可用内存计）：$top"
     notify "[VoiceHub] 内存占用告警" "时间：$TS
-内存占用：${mem_used}%（阈值 ${MEM_MAX}%）
-占用前五容器：$top
-提示：若某容器持续膨胀，检查是否需要重启该容器或加内存上限"
+内存占用：${mem_used}%（阈值 ${MEM_MAX}%，按可用内存计算）
+Swap 占用：${swap_used}%（持续偏高说明物理内存已不够用）
+占用最高容器：$top
+提示：优先处理占用最高的容器；若普遍偏高，说明主机内存不足，需扩容或迁移部分服务"
   else
     log "内存占用 ${mem_used}% ≥ ${MEM_MAX}%（距上次告警不足 ${MEM_ALERT_COOLDOWN}s，不重复发送）"
   fi
