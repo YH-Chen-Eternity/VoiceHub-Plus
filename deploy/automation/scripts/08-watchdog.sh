@@ -35,7 +35,7 @@ MEM_ALERT_COOLDOWN=${VH_MEM_ALERT_COOLDOWN:-1800}
 MEM_ALERT_AT="$STATE_DIR/mem-alert-at"
 # WAF 入口（经 tengine）探测：与应用直连互补，用于发现「应用活着但 WAF 挂了」的盲区
 #
-# 主机名必须规范化后再用：waf_ok() 里拼的是 --resolve "host:443:127.0.0.1"，
+# 主机名必须规范化后再用：回退探测时 waf_ok() 会拼 --resolve "host:443:127.0.0.1"，
 # 若 host 自带端口（VH_SITE_HOST 误写成 example.com:8443）或带路径，拼出来会变成
 # 四段式非法值，curl 直接失败，导致「WAF 探测永远不可达」→ 每轮都误重启 tengine。
 # 这里统一剥离协议、路径、端口与空白；IPv6 因 --resolve 语法差异不在此支持。
@@ -123,19 +123,31 @@ notify() {
 
 state() { docker inspect -f '{{.State.Status}}' "$1" 2>/dev/null; }
 app_ok() { curl -fsS -m 5 -o /dev/null "$APP_URL"; }
-# 经本地 tengine 走域名访问：--resolve 固定回源到 127.0.0.1，证书仍按域名校验。
-# 单次探测内部重试 3 次（间隔 3s）消除瞬时抖动；校验响应体确为应用健康 JSON，
-# 避免把 WAF 人机挑战页/网关错误页（可能返回 200）误判为「可达」，也避免单次抖动误判不可达。
+# WAF 可达性探测：优先走公网真实解析，仅当公网不通才回退 --resolve 回环。
+#
+# 【根因，勿回退到「固定回环 + 内部重试」】
+# 上一版用 --resolve 把域名固定回环到 127.0.0.1，本机回环源的高频健康探测被雷池 CC 防护
+# 识别为攻击并限流成 429（返回 sl-session 挑战页、不含健康 JSON）。再叠加内部重试 3 次，
+# 请求频率翻倍，形成「探测→429→判定不可达→重启 tengine→再探测→再 429」的死循环，
+# 最终连续失败 95 次触发熔断。而同一时刻从公网域名访问 /api/health 稳定 200。
+#
+# 【判据】WAF 正在处理请求（能拿到 HTTP 响应码，含 429/403 限流与挑战）即说明 tengine 活着，
+# 绝不能判定为不可达、更不能重启；只有连接层完全拿不到响应（000/超时）才算真正不可达。
+# 应用本身健康由 app_ok() 用直连 health 单独保证，不依赖 WAF 探测的响应体。
 waf_ok() {
-  local i body
-  for i in 1 2 3; do
-    body=$(curl -fsS -m 8 --resolve "$WAF_HOST:$WAF_PORT:127.0.0.1" "$WAF_URL" 2>/dev/null) && {
-      case "$body" in
-        *'"status":"ok"'*|*'"status": "ok"'*) return 0 ;;
-      esac
-    }
-    [ "$i" -lt 3 ] && sleep 3
-  done
+  local body code
+  # 1) 公网真实解析：走完整 WAF 链路，源 IP 是公网出口，不会被当本机高频探测限流。
+  body=$(curl -sS -m 10 -w '\n%{http_code}' "$WAF_URL" 2>/dev/null)
+  code=${body##*$'\n'}
+  case "$code" in
+    200|429|403|301|302|307|308|4??|5??) return 0 ;;  # 拿到响应即 WAF 在干活
+  esac
+  # 2) 公网解析偶发不通时，回退回环单次确认（不重试，避免自触发限流风暴）
+  body=$(curl -sS -m 8 --resolve "$WAF_HOST:$WAF_PORT:127.0.0.1" -w '\n%{http_code}' "$WAF_URL" 2>/dev/null)
+  code=${body##*$'\n'}
+  case "$code" in
+    200|429|403|301|302|307|308|4??|5??) return 0 ;;
+  esac
   return 1
 }
 
