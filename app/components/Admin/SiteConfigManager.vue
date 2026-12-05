@@ -1494,7 +1494,7 @@ const formData = ref({
   hideStudentInfo: true,
   allowAnonymousSubmission: false,
   forcePasswordChangeOnFirstLogin: false,
-  telemetryEnabled: true,
+  telemetryEnabled: false,
   captchaEnabled: false,
   captchaProvider: 'graphic',
   turnstileSiteKey: '',

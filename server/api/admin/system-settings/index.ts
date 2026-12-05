@@ -20,7 +20,7 @@ export default defineEventHandler(async (event) => {
         .insert(systemSettings)
         .values({
           ...SYSTEM_SETTINGS_DEFAULTS,
-          telemetryEnabled: true,
+          telemetryEnabled: false,
           enablePlayTimeSelection: false,
           playSlotRequired: false,
           siteTitle: process.env.NUXT_PUBLIC_SITE_TITLE || 'VoiceHub',

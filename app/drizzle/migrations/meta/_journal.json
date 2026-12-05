@@ -614,70 +614,70 @@
     {
       "idx": 87,
       "version": "7",
-      "when": 1792728594394,
+      "when": 1794706441462,
       "tag": "20261023040954_add_play_date_slot",
       "breakpoints": true
     },
     {
       "idx": 88,
       "version": "7",
-      "when": 1793031316640,
+      "when": 1794710041462,
       "tag": "20261026161516_card_code_dispatch",
       "breakpoints": true
     },
     {
       "idx": 89,
       "version": "7",
-      "when": 1793181751266,
+      "when": 1794713641462,
       "tag": "20261028100231_play_time_default",
       "breakpoints": true
     },
     {
       "idx": 90,
       "version": "7",
-      "when": 1793369051712,
+      "when": 1794717241462,
       "tag": "20261030140411_add_custom_css",
       "breakpoints": true
     },
     {
       "idx": 91,
       "version": "7",
-      "when": 1793448074583,
+      "when": 1794720841462,
       "tag": "20261031120114_add_permission_codes",
       "breakpoints": true
     },
     {
       "idx": 92,
       "version": "7",
-      "when": 1794059064730,
+      "when": 1794724441462,
       "tag": "20261107134424_admin_audit_logs_and_log_settings",
       "breakpoints": true
     },
     {
       "idx": 93,
       "version": "7",
-      "when": 1795358003972,
+      "when": 1794728041462,
       "tag": "20261122143323_add_astrbot_binding_ticket_and_reset_grant",
       "breakpoints": true
     },
     {
       "idx": 94,
       "version": "7",
-      "when": 1796044770194,
+      "when": 1794731641462,
       "tag": "20261130131930_organization_display_labels",
       "breakpoints": true
     },
     {
       "idx": 95,
       "version": "7",
-      "when": 1796054220081,
+      "when": 1794735241462,
       "tag": "20261130155700_broadcast_playback",
       "breakpoints": true
     },
     {
       "idx": 96,
       "version": "7",
-      "when": 1796387975339,
+      "when": 1794738841462,
       "tag": "20261204123935_generic_file_storage",
       "breakpoints": true
     }

@@ -23,7 +23,7 @@ export const normalizeScheduleVisibilitySettings = (settings) => {
 
 export const SYSTEM_SETTINGS_DEFAULTS = {
   broadcastEnhancedSafety: true,
-  telemetryEnabled: true,
+  telemetryEnabled: false,
   enablePlayTimeSelection: false,
   siteTitle: 'VoiceHub',
   organizationLabelZh: '',

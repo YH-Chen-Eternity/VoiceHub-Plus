@@ -5,7 +5,9 @@
 .nitro
 .cache
 dist
+# 构建产物目录；手写文档 docs/ 需要入库
 docs
+!docs/
 .pnpm-store
 .mimosa
 

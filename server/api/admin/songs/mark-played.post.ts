@@ -5,10 +5,9 @@ import { and, eq, inArray, sql } from 'drizzle-orm'
 import { getBeijingEndOfDay } from '~/utils/timeUtils'
 import { updateSongPlayed, notifySongsPlayed } from '~~/server/services/songPlayedService'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
+import { hasAdminPermission } from '~~/app/utils/admin-permissions'
 
-// Plus 规则：撤回已播放仅管理员/歌曲管理员可执行；放歌员与歌曲管理员只能标记今天及以前排期的歌曲
-const UNMARK_ROLES = ['ADMIN', 'SUPER_ADMIN', 'SONG_ADMIN']
-const SCHEDULE_GUARDED_ROLES = ['SONG_ADMIN', 'BROADCASTER']
+// Plus 规则：撤回已播放需要 songs:delete；标记排期在今天之后的歌曲需要 playback:mark-played-any-date
 
 const markPlayedSchema = z.object({
   songId: z.number().optional(),
@@ -47,19 +46,18 @@ export default defineEventHandler(async (event) => {
   const isUnmark = validatedData.unmark === true
 
   const operator = event.context.user
-  if (isUnmark && operator && !UNMARK_ROLES.includes(operator.role)) {
+  if (isUnmark && operator && !hasAdminPermission(operator, 'songs:delete')) {
     throw createError({
       statusCode: 403,
       message: '只有管理员可以取消歌曲的已播放状态'
     })
   }
 
-  // 广播站（SONG_ADMIN）与放歌员（BROADCASTER）只能标记「今天及以前」排期的歌曲：
+  // 除持 playback:mark-played-any-date 的管理员外，只能标记今天及以前排期：
   // 排期在明天及以后的歌曲须等到当天才能标播放，避免提前把未播出场次标成已播。
-  // ADMIN / SUPER_ADMIN 不受此限制（可修正误排期）。
   let allowedSongIds = songIds
   let skippedBySchedule = 0
-  if (!isUnmark && operator && SCHEDULE_GUARDED_ROLES.includes(operator.role)) {
+  if (!isUnmark && operator && !hasAdminPermission(operator, 'playback:mark-played-any-date')) {
     const earliestSchedules = await db
       .select({
         songId: schedules.songId,

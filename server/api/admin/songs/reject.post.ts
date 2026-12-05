@@ -2,7 +2,10 @@ import { releaseCardCodeAfterSongWithdrawal } from '~~/server/services/cardCodeL
 import { db } from '~/drizzle/db'
 import { schedules, songBlacklists, songs, votes, requestTimes } from '~/drizzle/schema'
 import { eq, sql } from 'drizzle-orm'
-import { createSongRejectedNotification } from '../../../services/notificationService'
+import {
+  insertSongRejectedNotification,
+  dispatchSongRejectedChannels
+} from '../../../services/notificationService'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
 import { lockStorage, releaseDeletedSongStorage } from '~~/server/utils/storage/file-store'
 
@@ -27,6 +30,7 @@ export default defineEventHandler(async (event) => {
 
   try {
     let songForNotification = null
+    let rejectedNotify: { created: boolean; message: string } | null = null
 
     // 使用事务确保驳回操作的原子性
     const result = await db.transaction(async (tx) => {
@@ -94,6 +98,16 @@ export default defineEventHandler(async (event) => {
       const deletedSong = await tx.delete(songs).where(eq(songs.id, body.songId)).returning()
       console.log(`歌曲删除完成`)
 
+      // 站内驳回通知与删除同事务落库，避免异步发送丢失
+      if (song.requesterId) {
+        rejectedNotify = await insertSongRejectedNotification(
+          tx,
+          song.requesterId,
+          { title: song.title, artist: song.artist },
+          body.reason.trim()
+        )
+      }
+
       return {
         success: true,
         deletedSong: deletedSong[0],
@@ -101,23 +115,17 @@ export default defineEventHandler(async (event) => {
       }
     })
 
-    // 事务提交后，发送通知
-    // 这样避免邮件发送等耗时操作阻塞数据库事务连接
+    // 事务提交后异步外发通知，避免邮件发送等耗时操作阻塞数据库事务连接
     let notificationSent = false
-    if (songForNotification && songForNotification.requesterId) {
-      // 异步发送通知，不阻塞响应
-      createSongRejectedNotification(
+    if (rejectedNotify?.created && songForNotification?.requesterId) {
+      void dispatchSongRejectedChannels(
         songForNotification.requesterId,
         { title: songForNotification.title, artist: songForNotification.artist },
-        body.reason.trim()
-      )
-        .then(() => {
-          console.log(`已发送驳回通知给用户: ${songForNotification.requesterId}`)
-        })
-        .catch((error) => {
-          console.error(`发送通知失败: ${error.message}`)
-        })
-
+        body.reason.trim(),
+        rejectedNotify.message
+      ).catch((error) => {
+        console.error(`发送驳回通知失败: ${error.message}`)
+      })
       notificationSent = true
     }
 

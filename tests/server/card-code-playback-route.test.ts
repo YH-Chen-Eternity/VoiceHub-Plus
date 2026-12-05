@@ -49,6 +49,9 @@ async function loadHandler(kind: string) {
       builder.onResolve({ filter: /^~~\/server\/services\/songPlayedService$/ }, () => ({
         path: fileURLToPath(new URL('../../server/services/songPlayedService.ts', import.meta.url))
       }))
+      builder.onResolve({ filter: /^~~\/app\/utils\/admin-permissions$/ }, () => ({
+        path: fileURLToPath(new URL('../../app/utils/admin-permissions.ts', import.meta.url))
+      }))
       builder.onResolve({ filter: /^(drizzle-orm|~\/|~~\/)/ }, (args) => ({ path: args.path, namespace: 'fixture' }))
       builder.onLoad({ filter: /.*/, namespace: 'fixture' }, (args) => {
         if (!modules[args.path]) throw new Error(`未配置依赖: ${args.path}`)
@@ -131,7 +134,7 @@ function fixture({ played = false, failTransition = false } = {}) {
   }
   target.__cardPlaybackFixture = hooks
   const event = (kind: string, body = {}, context = kind === 'admin'
-    ? { user: { id: 99, role: 'SONG_ADMIN' } }
+    ? { user: { id: 99, perms: resolveEffectivePermissions({ role: 'SONG_ADMIN' }, ROLE_PERMISSION_TEMPLATES_DEFAULT) } }
     : { apiKey: { id: 5, createdByUserId: 88 } }) => ({
       body: { songId: 1, ...body }, context,
       waitUntil(promise: Promise<unknown>) { pending.push(promise) }

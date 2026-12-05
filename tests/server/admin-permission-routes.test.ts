@@ -220,7 +220,7 @@ test('显式授予的权限码可直接越过角色模板，后台闸门只看�
 })
 
 // 端点闸门已全部收归守卫表，以下是仅存的数据级角色判定（保护超管实体、配置字段分区、按角色脱敏）
-// Plus 的数据级规则：越级操作超管实体、社区超管保护，以及已播放撤回与排期限制按角色区分，均不涉及访问控制
+// Plus 的数据级规则：越级操作超管实体、社区超管保护，以及已播放撤回与排期限制按权限码区分，均不涉及访问控制
 const DATA_LEVEL_ROLE_CHECKS: Record<string, number> = {
   'backup/restore-chunk.post.ts': 1,
   'backup/restore.post.ts': 1,
@@ -233,7 +233,6 @@ const DATA_LEVEL_ROLE_CHECKS: Record<string, number> = {
   'users/batch-status.put.ts': 2,
   'users/batch-update.post.ts': 2,
   'community/users/[id]/action.post.ts': 1,
-  'songs/mark-played.post.ts': 2,
   'users/[id]/force-update.post.ts': 1,
   'users/force-update-batch.post.ts': 1,
 }

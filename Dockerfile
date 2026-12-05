@@ -1,4 +1,5 @@
 # Modified by YH-Chen-Eternity on 2026-10-23
+# 中国大陆网络可用 --build-arg NPM_REGISTRY=https://registry.npmmirror.com 指定 npm 源，默认留空保持上游行为
 
 # ==========================================
 # 第一阶段：构建阶段
@@ -9,6 +10,8 @@ FROM --platform=$BUILDPLATFORM node:24-alpine AS builder
 
 WORKDIR /app
 
+ARG NPM_REGISTRY=""
+
 # 依赖安装阶段只复制 postinstall 所需脚本，避免其他脚本变更使依赖缓存失效
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY scripts/postinstall.js ./scripts/postinstall.js
@@ -16,7 +19,9 @@ COPY scripts/postinstall.js ./scripts/postinstall.js
 # 安装所有依赖
 RUN set -eux; \
     export CI=true; \
+    if [ -n "$NPM_REGISTRY" ]; then export npm_config_registry="$NPM_REGISTRY"; fi; \
     npm install -g pnpm@10.29.3; \
+    if [ -n "$NPM_REGISTRY" ]; then pnpm config set registry "$NPM_REGISTRY"; fi; \
     pnpm config set fetch-retries 5; \
     pnpm config set fetch-retry-mintimeout 20000; \
     pnpm config set fetch-retry-maxtimeout 120000; \
@@ -54,26 +59,16 @@ FROM runtime-${TARGETARCH} AS runtime
 
 WORKDIR /app
 
-# 创建非 root 运行用户（2026-10-23 安全加固：原镜像 USER root，
-# 一旦应用被 RCE，攻击者直接持有容器内 root 权限）
-RUN set -eux; \
-    if [ -f /etc/alpine-release ]; then \
-      if getent group voicehub >/dev/null 2>&1; then \
-        adduser -S voicehub -G voicehub 2>/dev/null || true; \
-      else \
-        addgroup -S voicehub && adduser -S voicehub -G voicehub; \
-      fi; \
-    else \
-      groupadd --system voicehub 2>/dev/null || true; \
-      useradd --system --gid voicehub --shell /bin/sh voicehub; \
-    fi
+ARG NPM_REGISTRY=""
 
 # 运行依赖必须在目标平台安装，不能从构建平台复制 node_modules。
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY scripts/postinstall.js ./scripts/postinstall.js
 RUN set -eux; \
     export CI=true; \
+    if [ -n "$NPM_REGISTRY" ]; then export npm_config_registry="$NPM_REGISTRY"; fi; \
     npm install -g pnpm@10.29.3; \
+    if [ -n "$NPM_REGISTRY" ]; then pnpm config set registry "$NPM_REGISTRY"; fi; \
     pnpm config set fetch-retries 5; \
     pnpm config set fetch-retry-mintimeout 20000; \
     pnpm config set fetch-retry-maxtimeout 120000; \
@@ -98,16 +93,12 @@ ENV NODE_ENV=production \
     PREBUILT=true
 
 # 应用运行期需要写入 backups/（备份）、logs/（日志）、.data/（插件产物），
-# 均在 /app 下；整体授权给运行用户后切换为非 root 运行
-RUN chown -R voicehub:voicehub /app
-USER voicehub
+# 均在 /app 下，整体授权给 node 用户后以非 root 运行
+RUN chown -R node:node /app
+USER node
 
 # 暴露端口
 EXPOSE $PORT
-
-# 以非 root 用户运行（node 官方镜像自带 node 用户，无需手动创建）
-RUN chown -R node:node /app
-USER node
 
 # 完成数据库迁移后启动应用，插件配置由服务端读取。
 CMD ["sh", "-c", "node scripts/deploy.js && node .output/server/index.mjs"]

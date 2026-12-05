@@ -452,7 +452,7 @@ export const systemSettings = pgTable('SystemSettings', {
   createdAt: timestamp('createdAt').defaultNow().notNull(),
   updatedAt: timestamp('updatedAt').defaultNow().notNull(),
   instanceId: text('instance_id'),
-  telemetryEnabled: boolean('telemetryEnabled').default(true).notNull(),
+  telemetryEnabled: boolean('telemetryEnabled').default(false).notNull(),
   enablePlayTimeSelection: boolean('enablePlayTimeSelection').default(false).notNull(),
   broadcastEnhancedSafety: boolean('broadcastEnhancedSafety').default(true).notNull(),
   // 点歌时播出日期+时段是否强制必选（全局总开关，依赖 enablePlayTimeSelection）

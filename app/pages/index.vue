@@ -976,8 +976,7 @@ const {
   description: siteDescription,
   guidelines: submissionGuidelines,
   icp: icpNumber,
-  schoolLogoHomeDisplayUrl,
-  setSiteConfigData
+  schoolLogoHomeDisplayUrl
 } = useSiteConfig()
 
 // 将投稿须知 Markdown 渲染为安全 HTML
