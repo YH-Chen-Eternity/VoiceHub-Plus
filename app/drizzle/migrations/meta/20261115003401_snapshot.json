@@ -4,8 +4,8 @@
   "version": "7",
   "dialect": "postgresql",
   "tables": {
-    "public.AdminAuditLog": {
-      "name": "AdminAuditLog",
+    "public.admin_audit_logs": {
+      "name": "admin_audit_logs",
       "schema": "",
       "columns": {
         "id": {
@@ -14,62 +14,74 @@
           "primaryKey": true,
           "notNull": true
         },
-        "actorId": {
-          "name": "actorId",
+        "actor_id": {
+          "name": "actor_id",
           "type": "integer",
           "primaryKey": false,
           "notNull": false
         },
-        "actorName": {
-          "name": "actorName",
-          "type": "text",
+        "actor_name": {
+          "name": "actor_name",
+          "type": "varchar(255)",
           "primaryKey": false,
           "notNull": false
         },
         "action": {
           "name": "action",
-          "type": "text",
+          "type": "varchar(80)",
           "primaryKey": false,
           "notNull": true
         },
-        "target": {
-          "name": "target",
+        "target_type": {
+          "name": "target_type",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "target_id": {
+          "name": "target_id",
+          "type": "varchar(200)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "summary": {
+          "name": "summary",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "detail": {
-          "name": "detail",
+        "ip_address": {
+          "name": "ip_address",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "ip": {
-          "name": "ip",
+        "user_agent": {
+          "name": "user_agent",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "userAgent": {
-          "name": "userAgent",
-          "type": "text",
+        "result": {
+          "name": "result",
+          "type": "varchar(10)",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
-        "createdAt": {
-          "name": "createdAt",
-          "type": "timestamp",
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
         }
       },
       "indexes": {
-        "admin_audit_created_idx": {
-          "name": "admin_audit_created_idx",
+        "admin_audit_logs_created_idx": {
+          "name": "admin_audit_logs_created_idx",
           "columns": [
             {
-              "expression": "createdAt",
+              "expression": "created_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -80,11 +92,38 @@
           "method": "btree",
           "with": {}
         },
-        "admin_audit_action_idx": {
-          "name": "admin_audit_action_idx",
+        "admin_audit_logs_actor_idx": {
+          "name": "admin_audit_logs_actor_idx",
+          "columns": [
+            {
+              "expression": "actor_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "admin_audit_logs_action_idx": {
+          "name": "admin_audit_logs_action_idx",
           "columns": [
             {
               "expression": "action",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -425,6 +464,84 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.AstrbotBindTicket": {
+      "name": "AstrbotBindTicket",
+      "schema": "",
+      "columns": {
+        "tokenHash": {
+          "name": "tokenHash",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "platform": {
+          "name": "platform",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "adapter": {
+          "name": "adapter",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "umo": {
+          "name": "umo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "expiresAt": {
+          "name": "expiresAt",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "consumedAt": {
+          "name": "consumedAt",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "consumedByUserId": {
+          "name": "consumedByUserId",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "AstrbotBindTicket_expires_idx": {
+          "name": "AstrbotBindTicket_expires_idx",
+          "columns": [
+            {
+              "expression": "expiresAt",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.AstrbotBindingCode": {
       "name": "AstrbotBindingCode",
       "schema": "",
@@ -540,6 +657,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "passwordResetGrantId": {
+          "name": "passwordResetGrantId",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -1082,6 +1205,414 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.BroadcastPlayback": {
+      "name": "BroadcastPlayback",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "device": {
+          "name": "device",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "userId": {
+          "name": "userId",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "authSession": {
+          "name": "authSession",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expiresAt": {
+          "name": "expiresAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "armedAt": {
+          "name": "armedAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "run": {
+          "name": "run",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "playDate": {
+          "name": "playDate",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "slotId": {
+          "name": "slotId",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "queue": {
+          "name": "queue",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cursor": {
+          "name": "cursor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.BroadcastStart": {
+      "name": "BroadcastStart",
+      "schema": "",
+      "columns": {
+        "playDate": {
+          "name": "playDate",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "slotId": {
+          "name": "slotId",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "BroadcastStart_slotId_PlayTime_id_fk": {
+          "name": "BroadcastStart_slotId_PlayTime_id_fk",
+          "tableFrom": "BroadcastStart",
+          "tableTo": "PlayTime",
+          "columnsFrom": [
+            "slotId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "BroadcastStart_playDate_slotId_pk": {
+          "name": "BroadcastStart_playDate_slotId_pk",
+          "columns": [
+            "playDate",
+            "slotId"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.CardCodeAssignment": {
+      "name": "CardCodeAssignment",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updatedAt": {
+          "name": "updatedAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "cardCodeId": {
+          "name": "cardCodeId",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "codeSnapshot": {
+          "name": "codeSnapshot",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "userId": {
+          "name": "userId",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "userNameSnapshot": {
+          "name": "userNameSnapshot",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "assignedBy": {
+          "name": "assignedBy",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "assignedByName": {
+          "name": "assignedByName",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "assignedAt": {
+          "name": "assignedAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "status": {
+          "name": "status",
+          "type": "card_code_assignment_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'ASSIGNED'"
+        },
+        "usedAt": {
+          "name": "usedAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "recycledAt": {
+          "name": "recycledAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "recycledBy": {
+          "name": "recycledBy",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "recycledByName": {
+          "name": "recycledByName",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "recycleReason": {
+          "name": "recycleReason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "failureReason": {
+          "name": "failureReason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "notifyStatus": {
+          "name": "notifyStatus",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'SKIPPED'"
+        },
+        "notifyError": {
+          "name": "notifyError",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "card_code_assignment_card_code_id_idx": {
+          "name": "card_code_assignment_card_code_id_idx",
+          "columns": [
+            {
+              "expression": "cardCodeId",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "card_code_assignment_active_per_card_unique": {
+          "name": "card_code_assignment_active_per_card_unique",
+          "columns": [
+            {
+              "expression": "cardCodeId",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"CardCodeAssignment\".\"status\" = 'ASSIGNED'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "card_code_assignment_user_status_idx": {
+          "name": "card_code_assignment_user_status_idx",
+          "columns": [
+            {
+              "expression": "userId",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "card_code_assignment_status_assigned_at_idx": {
+          "name": "card_code_assignment_status_assigned_at_idx",
+          "columns": [
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "assignedAt",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "card_code_assignment_assigned_at_idx": {
+          "name": "card_code_assignment_assigned_at_idx",
+          "columns": [
+            {
+              "expression": "assignedAt",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "CardCodeAssignment_cardCodeId_CardCode_id_fk": {
+          "name": "CardCodeAssignment_cardCodeId_CardCode_id_fk",
+          "tableFrom": "CardCodeAssignment",
+          "tableTo": "CardCode",
+          "columnsFrom": [
+            "cardCodeId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "CardCodeAssignment_userId_User_id_fk": {
+          "name": "CardCodeAssignment_userId_User_id_fk",
+          "tableFrom": "CardCodeAssignment",
+          "tableTo": "User",
+          "columnsFrom": [
+            "userId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "CardCodeAssignment_assignedBy_User_id_fk": {
+          "name": "CardCodeAssignment_assignedBy_User_id_fk",
+          "tableFrom": "CardCodeAssignment",
+          "tableTo": "User",
+          "columnsFrom": [
+            "assignedBy"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "CardCodeAssignment_recycledBy_User_id_fk": {
+          "name": "CardCodeAssignment_recycledBy_User_id_fk",
+          "tableFrom": "CardCodeAssignment",
+          "tableTo": "User",
+          "columnsFrom": [
+            "recycledBy"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.CardCodeRedeemLog": {
       "name": "CardCodeRedeemLog",
       "schema": "",
@@ -1264,6 +1795,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "assignedTo": {
+          "name": "assignedTo",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "assignedAt": {
+          "name": "assignedAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
         "note": {
           "name": "note",
           "type": "text",
@@ -1271,7 +1814,29 @@
           "notNull": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "card_code_assigned_to_status_idx": {
+          "name": "card_code_assigned_to_status_idx",
+          "columns": [
+            {
+              "expression": "assignedTo",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "CardCode_lockedBy_User_id_fk": {
           "name": "CardCode_lockedBy_User_id_fk",
@@ -1298,6 +1863,19 @@
           ],
           "onDelete": "set null",
           "onUpdate": "no action"
+        },
+        "CardCode_assignedTo_User_id_fk": {
+          "name": "CardCode_assignedTo_User_id_fk",
+          "tableFrom": "CardCode",
+          "tableTo": "User",
+          "columnsFrom": [
+            "assignedTo"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1311,7 +1889,16 @@
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "card_code_assigned_status_has_holder": {
+          "name": "card_code_assigned_status_has_holder",
+          "value": "CAST(\"CardCode\".\"status\" AS text) <> 'ASSIGNED' OR \"CardCode\".\"assignedTo\" IS NOT NULL"
+        },
+        "card_code_unassigned_status_no_holder": {
+          "name": "card_code_unassigned_status_no_holder",
+          "value": "CAST(\"CardCode\".\"status\" AS text) NOT IN ('AVAILABLE', 'INVALID') OR \"CardCode\".\"assignedTo\" IS NULL"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.collaboration_logs": {
@@ -4972,9 +5559,66 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "weekdays": {
+          "name": "weekdays",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "isDefault": {
+          "name": "isDefault",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "broadcastAutoStart": {
+          "name": "broadcastAutoStart",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "broadcastAutoChangedAt": {
+          "name": "broadcastAutoChangedAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "broadcastStopAtEnd": {
+          "name": "broadcastStopAtEnd",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "broadcastMarkPlayed": {
+          "name": "broadcastMarkPlayed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "play_time_single_default_unique": {
+          "name": "play_time_single_default_unique",
+          "columns": [
+            {
+              "expression": "isDefault",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"PlayTime\".\"isDefault\" = true",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
@@ -5696,6 +6340,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "storageKey": {
+          "name": "storageKey",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "musicPlatform": {
           "name": "musicPlatform",
           "type": "text",
@@ -5748,6 +6398,12 @@
         "cardCodeId": {
           "name": "cardCodeId",
           "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "preferredPlayDate": {
+          "name": "preferredPlayDate",
+          "type": "date",
           "primaryKey": false,
           "notNull": false
         }
@@ -5841,6 +6497,540 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.StorageCleanupJob": {
+      "name": "StorageCleanupJob",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "fileId": {
+          "name": "fileId",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "targetHash": {
+          "name": "targetHash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "objectKey": {
+          "name": "objectKey",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "availableAt": {
+          "name": "availableAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "leaseToken": {
+          "name": "leaseToken",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "leaseUntil": {
+          "name": "leaseUntil",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lastError": {
+          "name": "lastError",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "storage_cleanup_object_unique": {
+          "name": "storage_cleanup_object_unique",
+          "columns": [
+            {
+              "expression": "targetHash",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "objectKey",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "storage_cleanup_due_idx": {
+          "name": "storage_cleanup_due_idx",
+          "columns": [
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "availableAt",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "StorageCleanupJob_fileId_StorageFile_id_fk": {
+          "name": "StorageCleanupJob_fileId_StorageFile_id_fk",
+          "tableFrom": "StorageCleanupJob",
+          "tableTo": "StorageFile",
+          "columnsFrom": [
+            "fileId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "storage_cleanup_status_check": {
+          "name": "storage_cleanup_status_check",
+          "value": "\"StorageCleanupJob\".\"status\" IN ('pending', 'running', 'done', 'held')"
+        },
+        "storage_cleanup_kind_check": {
+          "name": "storage_cleanup_kind_check",
+          "value": "\"StorageCleanupJob\".\"kind\" IN ('temporary', 'candidate', 'final')"
+        },
+        "storage_cleanup_attempt_check": {
+          "name": "storage_cleanup_attempt_check",
+          "value": "\"StorageCleanupJob\".\"attempts\" >= 0"
+        },
+        "storage_cleanup_lease_check": {
+          "name": "storage_cleanup_lease_check",
+          "value": "(\"StorageCleanupJob\".\"status\" = 'running') = (\"StorageCleanupJob\".\"leaseToken\" IS NOT NULL AND \"StorageCleanupJob\".\"leaseUntil\" IS NOT NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.StorageFileReference": {
+      "name": "StorageFileReference",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "fileId": {
+          "name": "fileId",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "songId": {
+          "name": "songId",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "exclusive": {
+          "name": "exclusive",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "storage_reference_song_unique": {
+          "name": "storage_reference_song_unique",
+          "columns": [
+            {
+              "expression": "songId",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "storage_reference_exclusive_unique": {
+          "name": "storage_reference_exclusive_unique",
+          "columns": [
+            {
+              "expression": "fileId",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"StorageFileReference\".\"exclusive\" = true",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "storage_reference_file_idx": {
+          "name": "storage_reference_file_idx",
+          "columns": [
+            {
+              "expression": "fileId",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "StorageFileReference_fileId_StorageFile_id_fk": {
+          "name": "StorageFileReference_fileId_StorageFile_id_fk",
+          "tableFrom": "StorageFileReference",
+          "tableTo": "StorageFile",
+          "columnsFrom": [
+            "fileId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "StorageFileReference_songId_Song_id_fk": {
+          "name": "StorageFileReference_songId_Song_id_fk",
+          "tableFrom": "StorageFileReference",
+          "tableTo": "Song",
+          "columnsFrom": [
+            "songId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.StorageFile": {
+      "name": "StorageFile",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "ownerId": {
+          "name": "ownerId",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "purpose": {
+          "name": "purpose",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "targetHash": {
+          "name": "targetHash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "temporaryKey": {
+          "name": "temporaryKey",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "objectKey": {
+          "name": "objectKey",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "fileName": {
+          "name": "fileName",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "extension": {
+          "name": "extension",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "contentType": {
+          "name": "contentType",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expectedSize": {
+          "name": "expectedSize",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "size": {
+          "name": "size",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "etag": {
+          "name": "etag",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'uploading'"
+        },
+        "legacy": {
+          "name": "legacy",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "uploadExpiresAt": {
+          "name": "uploadExpiresAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expiresAt": {
+          "name": "expiresAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "verifyToken": {
+          "name": "verifyToken",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "verifyUntil": {
+          "name": "verifyUntil",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updatedAt": {
+          "name": "updatedAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "storage_file_object_unique": {
+          "name": "storage_file_object_unique",
+          "columns": [
+            {
+              "expression": "targetHash",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "objectKey",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "storage_file_temporary_unique": {
+          "name": "storage_file_temporary_unique",
+          "columns": [
+            {
+              "expression": "targetHash",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "temporaryKey",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "storage_file_expiry_idx": {
+          "name": "storage_file_expiry_idx",
+          "columns": [
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "expiresAt",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "storage_file_owner_idx": {
+          "name": "storage_file_owner_idx",
+          "columns": [
+            {
+              "expression": "ownerId",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "StorageFile_ownerId_User_id_fk": {
+          "name": "StorageFile_ownerId_User_id_fk",
+          "tableFrom": "StorageFile",
+          "tableTo": "User",
+          "columnsFrom": [
+            "ownerId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "storage_file_status_check": {
+          "name": "storage_file_status_check",
+          "value": "\"StorageFile\".\"status\" IN ('uploading', 'verifying', 'ready', 'delete-pending', 'deleting', 'deleted', 'retained')"
+        },
+        "storage_file_size_check": {
+          "name": "storage_file_size_check",
+          "value": "\"StorageFile\".\"expectedSize\" >= 0 AND (\"StorageFile\".\"size\" IS NULL OR \"StorageFile\".\"size\" >= 0)"
+        },
+        "storage_file_ready_check": {
+          "name": "storage_file_ready_check",
+          "value": "\"StorageFile\".\"status\" <> 'ready' OR \"StorageFile\".\"objectKey\" IS NOT NULL"
+        },
+        "storage_file_verify_check": {
+          "name": "storage_file_verify_check",
+          "value": "(\"StorageFile\".\"status\" = 'verifying') = (\"StorageFile\".\"verifyToken\" IS NOT NULL AND \"StorageFile\".\"verifyUntil\" IS NOT NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.SystemSettings": {
       "name": "SystemSettings",
       "schema": "",
@@ -5885,11 +7075,39 @@
           "notNull": true,
           "default": false
         },
+        "broadcastEnhancedSafety": {
+          "name": "broadcastEnhancedSafety",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "playSlotRequired": {
+          "name": "playSlotRequired",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "siteTitle": {
           "name": "siteTitle",
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "organizationLabelZh": {
+          "name": "organizationLabelZh",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "organizationLabelEn": {
+          "name": "organizationLabelEn",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
         },
         "siteLogoUrl": {
           "name": "siteLogoUrl",
@@ -6586,6 +7804,19 @@
           "primaryKey": false,
           "notNull": false
         },
+        "customCssEnabled": {
+          "name": "customCssEnabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "customCss": {
+          "name": "customCss",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "legalConsentEnabled": {
           "name": "legalConsentEnabled",
           "type": "boolean",
@@ -6640,6 +7871,138 @@
           "primaryKey": false,
           "notNull": false,
           "default": "'[\"netease\",\"tencent\",\"bilibili\",\"migu\"]'"
+        },
+        "rolePermissionTemplates": {
+          "name": "rolePermissionTemplates",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "storageEnabled": {
+          "name": "storageEnabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "storageProvider": {
+          "name": "storageProvider",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'custom-s3'"
+        },
+        "storageAccessMode": {
+          "name": "storageAccessMode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'public'"
+        },
+        "storageAccountId": {
+          "name": "storageAccountId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "storageEndpoint": {
+          "name": "storageEndpoint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "storageRegion": {
+          "name": "storageRegion",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "storageBucket": {
+          "name": "storageBucket",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "storageAccessKey": {
+          "name": "storageAccessKey",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "storageSecretKey": {
+          "name": "storageSecretKey",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "storagePublicBaseUrl": {
+          "name": "storagePublicBaseUrl",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "storagePathPrefix": {
+          "name": "storagePathPrefix",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'songs'"
+        },
+        "storageMaxFileSizeMb": {
+          "name": "storageMaxFileSizeMb",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 100
+        },
+        "storageAllowedExtensions": {
+          "name": "storageAllowedExtensions",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'mp3,m4a,flac,wav,ogg,aac'"
+        },
+        "storagePresignPutExpiresSeconds": {
+          "name": "storagePresignPutExpiresSeconds",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 900
+        },
+        "storageSignedUrlTtlSeconds": {
+          "name": "storageSignedUrlTtlSeconds",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 43200
+        },
+        "storageSignedContentType": {
+          "name": "storageSignedContentType",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "apiLogLevel": {
+          "name": "apiLogLevel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'all'"
+        },
+        "apiLogRetentionDays": {
+          "name": "apiLogRetentionDays",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 90
+        },
+        "auditLogRetentionDays": {
+          "name": "auditLogRetentionDays",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 180
         }
       },
       "indexes": {},
@@ -6975,6 +8338,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "permissions": {
+          "name": "permissions",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "likesVisible": {
           "name": "likesVisible",
           "type": "boolean",
@@ -7130,11 +8499,22 @@
         "GENRE"
       ]
     },
+    "public.card_code_assignment_status": {
+      "name": "card_code_assignment_status",
+      "schema": "public",
+      "values": [
+        "ASSIGNED",
+        "USED",
+        "RECYCLED",
+        "FAILED"
+      ]
+    },
     "public.card_code_status": {
       "name": "card_code_status",
       "schema": "public",
       "values": [
         "AVAILABLE",
+        "ASSIGNED",
         "LOCKED",
         "REDEEMED",
         "INVALID"

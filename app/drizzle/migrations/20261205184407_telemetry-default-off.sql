@@ -1,0 +1,1 @@
+ALTER TABLE "SystemSettings" ALTER COLUMN "telemetryEnabled" SET DEFAULT false;

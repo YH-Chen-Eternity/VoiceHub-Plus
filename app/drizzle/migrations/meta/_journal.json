@@ -680,6 +680,13 @@
       "when": 1794738841462,
       "tag": "20261204123935_generic_file_storage",
       "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1796496247785,
+      "tag": "20261205184407_telemetry-default-off",
+      "breakpoints": true
     }
   ]
 }
