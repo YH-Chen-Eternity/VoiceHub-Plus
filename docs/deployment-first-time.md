@@ -62,6 +62,27 @@ docker build -t voicehub:$(date +%Y%m%d) .
 
 运行阶段复制 `.output`、`app/drizzle`、`scripts/`，以非 root 用户 `node` 启动，`PREBUILT=true`。
 
+### 4.1 构建参数与基础镜像
+
+中国大陆网络下容器内无法访问 `registry.npmjs.org`，安装依赖会失败。`Dockerfile` 的 builder 与 runtime 两个阶段都接受 `NPM_REGISTRY` 参数，用镜像源构建：
+
+```bash
+podman build --build-arg NPM_REGISTRY=https://registry.npmmirror.com -t voicehub:<tag> .
+```
+
+不传该参数时保持默认 npm 源。
+
+基础镜像 `node:24-alpine` 拉取失败时，先在可访问 Docker Hub 的机器导出再导入目标机：
+
+```bash
+# 可访问 Docker Hub 的机器
+docker save node:24-alpine | gzip > node24.tar.gz
+# 目标机
+podman load -i node24.tar.gz
+```
+
+导入后再执行上述构建命令。
+
 ## 5. 传输镜像
 
 在构建机导出并通过 `scp` 传到服务器，再导入：

@@ -57,11 +57,20 @@ git grep -l '^<<<<<<< '      # 必须无输出
 
 ## 5. 已知问题
 
-**迁移快照链冲突（collision）**：合并迁移目录后可能出现两个快照共用同一 `prevId`，此时 `pnpm db:generate` 报 collision 并终止。处理方式：
+**迁移快照链冲突（prevId collision）**：
 
-1. 定位 `app/drizzle/migrations/meta/` 下重复 `prevId` 的快照，确认哪条迁移属于 Plus、哪条属于上游；
-2. 以可生成的状态重建基线快照，再运行 `pnpm db:generate:name <name>` 让 drizzle-kit 重新生成整条链；
-3. 复查 `meta/_journal.json` 条目顺序与 `pnpm db:check` 结果。
+症状：`pnpm db:generate`（或 `drizzle-kit generate`）报 `[...] are pointing to a parent snapshot ... which is a collision` 并终止。
+
+原因：上游与 Plus 各自生成过迁移，合并后两份快照共用同一个 `prevId`，快照链出现分叉。
+
+修复：
+
+1. 删除合并带入、与 Plus 快照共用父节点的上游快照文件（`app/drizzle/migrations/meta/*_snapshot.json`），对应的 SQL 迁移文件与 `meta/_journal.json` 条目保留；
+2. 以当前 `app/drizzle/schema.ts` 在空目录生成一份整库快照：`drizzle-kit generate` 的 `out` 指向临时目录，把生成结果中 `SystemSettings.telemetryEnabled.default` 改回历史库的真实值 `true`；
+3. 用该内容替换末条快照文件，保留其原 `id` 与 `prevId`，使链尾重新接上；
+4. 再执行 `pnpm db:generate:name <name>`，此时应只生成本次预期变更；随后执行 `pnpm db:generate` 应输出 `No schema changes, nothing to migrate`，确认快照链已闭环。
+
+注意：journal 中补登上游迁移时，`when` 必须排在库中已应用的最后一条之后，否则存量库会跳过这些迁移（drizzle 按 `created_at` 比较）。
 
 不得通过手写 SQL 或直接编辑 journal 绕过该错误。
 
