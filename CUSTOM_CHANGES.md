@@ -1171,3 +1171,12 @@ DELETE FROM auth_sessions WHERE login_method = 'legacy';
 - `Error(msg, { cause })`：仓库内多处既有写法，现代运行时均支持；即使不支持也只丢失 `cause` 引用，外层 `Error` 仍有自身堆栈。
 - `AudioPlayer` 的模块级可变状态：播放器本身是全局单例，SSR 预渲染不触达换源路径；改为组件内 ref 会引入多实例状态分裂。
 - 送审材料缺失的 `jwt-enhanced.ts` / `00.jwt-secret.ts` / `preview-duration.ts`：实现完整，无测试环境跳过分支，边界值（`NaN`、`<=0`、`null`）均返回「不判定」。
+
+### 11.7 WAF 大 body fail-open 加固 + 备份 GFS 分层（2026-11-29）
+
+**SafeLine 9.4.5 → 9.4.7**，同时修掉一处厂商未处理的检测绕过。执行记录与配置备份不入仓库，方案与参数见 `deploy/safeline/README.md` 第十五章。
+
+- **绕过**：雷池 tengine 把请求体送语义引擎时存在 **1 MiB 硬顶**（实测精确边界 1,048,576 B）。越过之后不是"只检测前 1 MiB"，而是**整条请求跳过检测且 fail-open**——body 尾部的 SQLi、query 里的 SQLi、header 里的注入一并漏放。9.4.6/9.4.7 复现仍在；`t1k_body_size` 调到 64m 无效，`t1k_detect_body_size`/`t1k_buffer_size`/超时参数均不能移动边界。日志里只有一条 `mass_package`（`risk_level=0`、`action=0`）记账，容易被误读为"已防护"。
+- **修法**：默认路径 `client_max_body_size 1024k`（超限 413，把 fail-open 变成 fail-closed），只对 4 个确实需要大 body 的端点开 server 级 `location` 白名单：社区图片 32m、后台媒体 3m、备份上传/恢复各 128m。白名单端点内 >1 MiB 仍不做语义检测，由应用层「登录态 + 角色 + 文件类型/大小校验」兜底。
+- **持久性**：`sites-enabled/IF_<id>` 是生成物，后台保存或 `mgt-cli gen-tengine-website` 会整体重写；默认那半放在不会被覆盖的 `custom_params/`，白名单那半由 `voicehub-waf-bigbody.timer`（5 分钟）幂等补回，`nginx -t` 不通过则保持旧配置。
+- **备份分层**：新增 `deploy/automation/scripts/07-backup-gfs.sh`，把「生成」（01）、「当日上传」（02）、「分层轮转」（07）拆开，01/02 不再删任何数据，避免 TAT 与本地 cron 两套清理逻辑互删。COS 侧用 WORM(COMPLIANCE) 头 + 桶生命周期滚动，脚本内不调用 `coscmd delete`。

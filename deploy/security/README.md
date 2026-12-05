@@ -9,7 +9,7 @@
 | nginx | 1.30.7（或 1.31.9+） | CVE-2026-123633 等一批 HTTP/2 缺陷 |
 | openssl | 跟随发行版 `-security` 源 | 回移补丁，不按上游版本号判定 |
 | postgres | 15.20 | 15.20 修 52 个 CVE，含 CVSS 8.1 的 CVE-2026-14661 |
-| SafeLine | 9.4.5 | NGINX2Root 系列 CVE 修复版 |
+| SafeLine | 9.4.7 | NGINX2Root 系列 CVE 修复版；另需按 `deploy/safeline/README.md` 第十五章做 1 MiB 大 body fail-closed 加固（9.4.7 未修） |
 
 ## 判定原则
 
