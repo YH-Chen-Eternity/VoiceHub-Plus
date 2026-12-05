@@ -285,10 +285,120 @@ sudo coscmd -c <COS凭据配置> upload <备份目录>/safeline-precheck-$TS.tar
 
 > 上传 `snapshots/` 必须用 master 凭据；日常备份子账号只被授权写 `daily/*`、`monthly/*`。
 
-## 十五、版本记录
+## 十五、大 body 检测硬顶与 fail-closed 加固（2026-11-29）
 
-当前基线 **9.4.5**（NGINX2Root 系列 CVE 修复版）。升级改 `.env` 的 `IMAGE_TAG` 后 `docker compose pull && up -d`；`POSTGRES_IMAGE` 不要动，那是厂商配套版本。
+### 15.1 现象：请求体超过 1 MiB 时 WAF 整条跳过
 
-判版本别只看 `nginx -v`：tengine 恒报 `t1k 4.3.0`，要看 githash（9.4.4 `7f311274` → 9.4.5 `b7a02800`）或 `safeline-mgt` 的 `build-metadata.json`。
+雷池的 tengine 把请求体送给语义引擎（detector）时有**固定 1 MiB 上限**。超过这个体积，不只是"超出部分不检测"——**整条请求的检测都会被跳过**（fail-open），连 URL 查询串和请求头里的注入也不再拦。
+
+实测（`POST /api/sys/time`，payload 写在 body 末尾，Host 为已绑定域名）：
+
+| body 总长 | 结果 | 说明 |
+| --- | --- | --- |
+| 1,048,503 B | 403 | 检测生效，SQLi 被拦 |
+| 1,048,573 B | 403 | 边界前最后一批仍拦 |
+| **1,048,579 B** | **401** | 越过 1 MiB，直穿到应用 |
+| 1,200,000 B | 401 | 漏 |
+| 2,097,027 B | 401 | 漏 |
+| 10,485,787 B | 401 | 漏 |
+
+**精确边界是 1,048,576 字节（1 MiB）**。更糟的是同一现象下 `?id=1' union select 1,2,3-- -`（query）和 `X-Probe: 1' union select …`（header）也一并漏放——因为 tengine 与 detector 之间在这条路径上失败即放行。
+
+### 15.2 根因
+
+- 站点配置里的 `t1k_body_size`（`sites-enabled/IF_<id>` 的 `location ^~ /` 内）控制送检上限，默认 `1024k`。
+- **把它改成 `64m` 也没用**：实际硬顶仍钉在 1 MiB。`t1k_detect_body_size`、`t1k_buffer_size`、`client_body_buffer_size`、把 `t1k_*_timeout` 从 1s 放到 30s 都试过，边界不动。
+- 雷池 **9.4.6 / 9.4.7 未修复**（2026-11-29 在 9.4.7 上复现）。
+- 大 body 请求会被记一条 `mass_package` 规则命中（`risk_level=0`、`action=0`），即**只记账不拦**，容易在日志里误以为"有防护"。
+
+### 15.3 修法：默认 fail-closed + 端点白名单 + 自愈
+
+思路是把"漏放"变成"拒绝"：默认路径把入站 body 卡在 1 MiB，超了直接 413；确实需要传大文件的少数端点单独放行，靠应用层校验兜底。
+
+要改三处（都在 `<safeline目录>/resources/nginx/` 下）：
+
+1. `custom_params/backend_1` —— 在默认 `location ^~ /` 里追加 `client_max_body_size 1024k;`（模板见 `deploy/safeline/bigbody/custom_params.backend_1.example`）。
+2. `sites-enabled/IF_<id>` —— 在 `location ^~ /` **之前**加 4 个 server 级 `location ^~`，各自给 `client_max_body_size`。用 `bigbody/apply-bigbody-whitelist.py` 自动插入（幂等）。
+3. `nginx.conf` 的 http 级 `client_max_body_size` 从 `0` 改成不低于白名单最大值的数值（如 `64m`），否则外层先卡死。
+
+白名单端点与上限（按各端点应用层自身上限 + multipart 开销定）：
+
+| 端点 | WAF 放行 | 应用层上限 |
+| --- | --- | --- |
+| `POST /api/community/media` | `32m` | 30 MiB/张（另归一化到 3 MiB） |
+| `POST /api/admin/media` | `3m` | 2 MiB |
+| `POST /api/admin/backup/upload` | `128m` | 100 MiB |
+| `POST /api/admin/backup/restore` | `128m` | 备份整包 |
+
+> 这几个 location **不能** `include /etc/nginx/custom_params/backend_1`，否则 `client_max_body_size` 重复指令直接 `nginx: [emerg]`。把需要的三行（`proxy_ssl_server_name` / `proxy_ssl_name` / `X-Forwarded-Proto`）内联进去。
+
+### 15.4 部署
+
+```bash
+# 1) 放自愈脚本与单元
+sudo install -m 0755 deploy/safeline/bigbody/waf-bigbody-whitelist.sh /usr/local/sbin/voicehub-waf-bigbody-whitelist
+sudo install -m 0755 deploy/safeline/bigbody/apply-bigbody-whitelist.py /data/safeline/backup-conf/apply-bigbody-whitelist.py
+sudo install -m 0644 deploy/safeline/bigbody/waf-bigbody.service /etc/systemd/system/
+sudo install -m 0644 deploy/safeline/bigbody/waf-bigbody.timer  /etc/systemd/system/
+
+# 2) 默认路径 fail-closed
+sudo cp /data/safeline/resources/nginx/custom_params/backend_1{,.bak-$(date +%Y%m%d)}
+sudo sh -c 'printf "\nclient_max_body_size 1024k;\n" >> /data/safeline/resources/nginx/custom_params/backend_1'
+
+# 3) 白名单 location + 校验 + reload
+sudo python3 /data/safeline/backup-conf/apply-bigbody-whitelist.py
+sudo docker exec safeline-tengine nginx -t && sudo docker exec safeline-tengine nginx -s reload
+
+# 4) 自愈定时器
+sudo systemctl daemon-reload && sudo systemctl enable --now voicehub-waf-bigbody.timer
+```
+
+`apply-bigbody-whitelist.py` 会打印 `already applied` 表示无需改动；`waf-bigbody-whitelist.sh` 只在内容真变了才 reload，`nginx -t` 不通过就保持旧配置并写 `logger -t waf-bigbody`。
+
+### 15.5 为什么需要自愈
+
+`sites-enabled/IF_<id>` 是**生成物**：后台点一次"保存"、或跑 `mgt-cli gen-tengine-website`，整个文件会被重写成厂商默认模板，加进去的 location 全部消失（实测 md5 变化、白名单归零）。`custom_params/` 不在生成范围内，所以永远把"默认路径"那半放在那里；白名单那半只能靠定时器补回。
+
+部署后自测一次自愈链路：
+
+```bash
+sudo docker exec safeline-mgt /app/mgt-cli gen-tengine-website
+sudo grep -c 'location ^~ /api/community/media' /data/safeline/resources/nginx/sites-enabled/IF_backend_1   # 应为 0
+sudo systemctl start voicehub-waf-bigbody.service
+sudo grep -c 'location ^~ /api/community/media' /data/safeline/resources/nginx/sites-enabled/IF_backend_1   # 应恢复 1
+```
+
+### 15.6 验证方式（换环境必做）
+
+从**外部网络**发，别从服务器本机测——本机会同时触发 WAF 的攻击频率封禁和应用的脚本 UA 判定，看到的 403 与体积无关：
+
+```bash
+# 应 403（1 MiB 内，检测生效）
+curl -s -o /dev/null -w '%{http_code}\n' -X POST https://<域名>/api/sys/time \
+  -H 'User-Agent: Mozilla/5.0' -H 'Accept-Language: zh-CN' \
+  --data-binary @<(head -c 500000 /dev/zero | tr '\0' A)
+
+# 应 413（越过 1 MiB，fail-closed）
+curl -s -o /dev/null -w '%{http_code}\n' -X POST https://<域名>/api/sys/time \
+  -H 'User-Agent: Mozilla/5.0' -H 'Accept-Language: zh-CN' \
+  --data-binary @<(head -c 2000000 /dev/zero | tr '\0' A)
+
+# 应 401/403 等应用响应（白名单端点放行，不再 413）
+curl -s -o /dev/null -w '%{http_code}\n' -X POST https://<域名>/api/community/media \
+  -H 'User-Agent: Mozilla/5.0' -H 'Accept-Language: zh-CN' \
+  --data-binary @<(head -c 2000000 /dev/zero | tr '\0' A)
+```
+
+若将来版本修了 fail-open（`2 MB body` 里的 SQLi 变 403），可以整体回退：摘掉 `client_max_body_size 1024k`，只留白名单 location。
+
+### 15.7 取舍说明
+
+白名单端点内超过 1 MiB 的请求仍然不做语义检测，这是**已知且被接受的**：这些端点收的是图片/备份包，二进制内容做 SQLi/XSS 匹配意义有限，防护依赖「登录态 + 角色校验 + 文件类型/大小校验 + 上传后隔离」。因此**不要**把 `client_max_body_size` 放大到某个通用 location 上，那等于把整站重新打开。
+
+## 十六、版本记录
+
+当前基线 **9.4.7**（2026-11-23 发布）。升级改 `.env` 的 `IMAGE_TAG` 后 `docker compose pull && up -d`；`POSTGRES_IMAGE` 不要动，那是厂商配套版本。升级前务必打包 `resources/nginx`、两份 compose 与 `.env`，并做一次 `pg_dump`。
+
+版本沿革：9.4.4 `7f311274` → 9.4.5 `b7a02800` → 9.4.6（修 9.4.5 的管理端证书回退与老旧内核启动异常）→ 9.4.7（修 9.4.6 引入的同名问题）。判版本别只看 `nginx -v`：tengine 恒报 `t1k 4.3.0`，要看 `safeline-mgt` 的 `build-metadata.json` 或 `/app/version`。
 
 回滚：`IMAGE_TAG` 改回上一版后 `up -d`；schema 已迁移的，先用升级前 dump 恢复。

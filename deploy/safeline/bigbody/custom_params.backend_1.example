@@ -1,0 +1,18 @@
+# VoiceHub-Plus — 非官方社区版（基于 laoshuikaixue/VoiceHub，GPL-3.0）
+# Copyright (C) 2026 YH-Chen-Eternity  |  SPDX-License-Identifier: GPL-3.0-only
+# 社区版新增文件；完整许可证见仓库根目录 LICENSE。
+#
+# 模板：复制为 <safeline目录>/resources/nginx/custom_params/backend_1
+# 该文件被 sites-enabled/IF_<id> 的 location ^~ / 以 include 引入，
+# 且不会被后台保存站点配置或 mgt-cli gen-tengine-website 覆盖（唯一稳定落点）。
+
+proxy_ssl_server_name on;
+proxy_ssl_name $host;
+# 回源时标记外部协议，供源站 nginx 做 80 -> 443 跳转
+proxy_set_header X-Forwarded-Proto $scheme;
+
+# 大 body fail-closed（见 README 第十五章）：
+# 雷池语义引擎送检请求体有 1 MiB 硬顶，超限时整条请求跳过检测（fail-open）。
+# 因此默认路径把入站 body 限制在 1 MiB，超出直接 413，由 server 级 location 白名单
+# 单独放行确需大 body 的业务端点。
+client_max_body_size 1024k;

@@ -1,0 +1,13 @@
+# VoiceHub-Plus — 非官方社区版（基于 laoshuikaixue/VoiceHub，GPL-3.0）
+# Copyright (C) 2026 YH-Chen-Eternity  |  SPDX-License-Identifier: GPL-3.0-only
+# 社区版新增文件；完整许可证见仓库根目录 LICENSE。
+[Unit]
+Description=Periodic SafeLine big-body whitelist self-heal
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=5min
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

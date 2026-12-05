@@ -12,12 +12,13 @@
 
 | 脚本 | 任务 | 频率（北京时间） |
 | --- | --- | --- |
-| `scripts/01-db-backup.sh` | 数据库备份 + 完整性校验 + 过期清理 | 每天 03:15 |
-| `scripts/02-backup-cos.sh` | 备份文件异地同步到 COS（查重/重试/回读/保留策略） | 每天 03:30 |
+| `scripts/01-db-backup.sh` | 数据库备份 + 完整性校验（只生成，不做清理） | 每天 03:15 |
+| `scripts/02-backup-cos.sh` | 当日备份同步到 COS（WORM 对象锁、查重/重试/回读） | 每天 03:30 |
 | `scripts/03-security-inspect.sh` | 每日安全巡检（容器、链路、证书、资源、暴露面、备份新鲜度） | 每天 08:00 |
 | `scripts/04-attack-watch.sh` | 攻击监控与邮件告警（带冷却） | 每 10 分钟 |
 | `scripts/05-slow-query.sh` | 数据库慢查询周报 | 每周一 09:00 |
 | `scripts/06-geo-allow-update.sh` | 放行 IP 库更新（配合地域访问限制使用，见第 8 节） | 建议每月 1 日 04:00 |
+| `scripts/07-backup-gfs.sh` | 备份 GFS 分层：服务器 daily 7 / weekly 4，COS daily + monthly（WORM），兜底补生成与补传 | 每天 03:50（本地 cron） |
 | `scripts/08-watchdog.sh` | 主机看门狗：应用健康检查 + WAF 入口探测 + 全容器自动拉起 + 内存/磁盘告警（systemd timer，见第 10 节） | 每 2 分钟 |
 | `scripts/09-backup-drill.sh` | 备份恢复演练：导出 → 恢复到临时库 → 逐表行数/内容校验 → 删除临时库 | 建议每季度或升级前手动执行 |
 
@@ -75,6 +76,7 @@ deploy/automation/
     ├── 04-attack-watch.sh
     ├── 05-slow-query.sh
     ├── 06-geo-allow-update.sh
+    ├── 07-backup-gfs.sh
     ├── 08-watchdog.sh
     └── 09-backup-drill.sh
 ```
@@ -157,6 +159,10 @@ sudo chmod 600 /root/.cos.conf
 | `VoiceHub-慢查询周报` | `VoiceHub-数据库慢查询周报` | `0 9 * * 1` | 每周一 09:00 |
 
 > 顺序有依赖：COS 同步必须晚于本地备份。调整频率时请保持这个先后关系。
+>
+> **GFS 分层（07）不放在 TAT 里**：它在服务器本地 cron 03:50 执行，负责 daily/weekly 的滚动、
+> COS monthly 归档与孤立校验文件清理。01 只负责生成、02 只负责当日上传，两者都不删数据，
+> 避免「TAT 与本地 cron 两套清理逻辑」互相删对方的文件。详见第 6 节。
 
 ### Step 5 · 校验
 
@@ -171,12 +177,13 @@ sudo chmod 600 /root/.cos.conf
 
 | 脚本 | 主要动作 | 失败处理 |
 | --- | --- | --- |
-| 01 | `pg_dump` → `pg_restore -l` 校验 → 写 sha256 → 清理 N 天前备份与孤立校验文件 | 任一步失败即退出 1，不产生半成品 |
-| 02 | 取最新 dump → COS 查重 → 最多重试 3 次上传并回读 → 上传 sha256 → 保留最近 N 份 | 三次失败退出 1；未配置 COS 则 `SKIP` |
+| 01 | `pg_dump` → `pg_restore -l` 校验 → 写 sha256（**不清理**，分层与保留交给 07） | 任一步失败即退出 1，不产生半成品 |
+| 02 | 取最新 dump → COS 查重 → 带 WORM(COMPLIANCE) 头上传 → 最多重试 3 次并回读 → 上传 sha256 | 三次失败退出 1；未配置 COS 则 `SKIP`；**不调用任何 `coscmd delete`** |
 | 03 | 容器/链路/证书/资源/服务/端口/攻击日志/数据库/流量/备份新鲜度，结果同时输出与邮件 | 累计失败项作为退出码 |
 | 04 | 读取近 10 分钟 rewriter 日志统计拦截类型，超限发告警邮件（30 分钟冷却） | 无法读取容器日志时明确失败 |
 | 05 | 检查 `pg_stat_statements`，生成 Top 慢查询/表大小/连接数周报并邮件 | 邮件发送失败时**不重置**统计 |
 | 06 | 下载国内 IPv4 段与 CDN 回源段 → 合并去重 → 原地更新 IP 库 → 重启 rewriter → 健康检查 + 容器内行数校验 | 校验失败自动回滚并重启 |
+| 07 | 兜底补生成当日 dump → 本地 weekly 归档（ISO 周首份）→ 本地 daily/weekly 按份数保留 → COS daily 全量 + 每月首份 monthly（带 WORM 头）→ 清理孤立校验文件 | 无可用 dump 退出 1；COS 不可用时只记日志，本地层次照常 |
 
 ### 公网暴露面基线
 
