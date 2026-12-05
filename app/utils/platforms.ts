@@ -11,6 +11,7 @@ export const BUILTIN_PLATFORMS = ['netease', 'tencent', 'bilibili', 'migu'] as c
 
 // 播放直链由平台授权决定的音源（不含 B 站视频音轨，加上网易云播客）：
 // 库里存的链接可能只是试听片段或已失效，播放时需按当前登录态重新取链
+// 新增内置音源时无需改动，B 站以外的音源默认参与
 export const PLATFORM_AUTHORIZED_PLATFORMS: readonly string[] = [
   ...BUILTIN_PLATFORMS.filter((platform) => platform !== 'bilibili'),
   'netease-podcast'
@@ -41,6 +42,31 @@ export const PLATFORM_NAME_FALLBACK_EN = {
   migu: 'Migu Music',
   plugin: 'Source Plugin'
 } as const
+
+/**
+ * 平台标签配色类名：内置平台用自身标识，插件音源统一走 plugin
+ */
+export const getPlatformTagClass = (platform: string): string =>
+  (BUILTIN_PLATFORMS as readonly string[]).includes(platform) ? platform : 'plugin'
+
+/**
+ * 解析平台显示名：插件显示名优先，其次站点词典与内置回退值
+ */
+export const getPlatformLabel = (
+  platform: string,
+  options: {
+    siteConfig?: any
+    currentLocale?: string
+    pluginPlatforms?: Array<{ platform: string; displayName?: string }>
+  } = {}
+): string => {
+  if (!platform) return ''
+  const plugin = options.pluginPlatforms?.find((item) => item.platform === platform)
+  return (
+    plugin?.displayName ||
+    getPlatformDisplayName(platform, options.siteConfig, options.currentLocale || 'zh-CN')
+  )
+}
 
 /**
  * 获取平台本地化显示名（优先 siteConfig 词典，回退到硬编码值）

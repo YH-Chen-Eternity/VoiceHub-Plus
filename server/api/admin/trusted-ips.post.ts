@@ -11,7 +11,7 @@ import { requireAdmin } from '~~/server/utils/requireAdmin'
 import { createApiError } from '~~/server/utils/apiError'
 import { updateTrustedIps } from '~~/server/utils/rewriterBans'
 import { isPrivateIp } from '~~/server/utils/ip-geo'
-import { writeAdminAudit } from '~~/server/utils/adminAudit'
+import { recordAdminAudit } from '~~/server/utils/admin-audit'
 
 const bodySchema = z.object({
   action: z.union([z.literal('add'), z.literal('remove')]),
@@ -38,10 +38,10 @@ export default defineEventHandler(async (event) => {
   }
 
   const result = await updateTrustedIps(parsed.data.action, ip)
-  await writeAdminAudit(event, {
-    action: parsed.data.action === 'add' ? 'EDGE_TRUSTED_IP_ADD' : 'EDGE_TRUSTED_IP_REMOVE',
-    target: ip,
-    detail: `by ${admin.username || admin.id}`
+  await recordAdminAudit(event, parsed.data.action === 'add' ? 'EDGE_TRUSTED_IP_ADD' : 'EDGE_TRUSTED_IP_REMOVE', {
+    targetType: 'ip',
+    targetId: ip,
+    summary: `by ${admin.username || admin.id}`
   })
 
   return { success: true, ips: result.ips, removed: result.removed }

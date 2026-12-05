@@ -12,7 +12,7 @@ import {
 } from '~~/server/utils/community'
 import { dispatchCommunityCommentMentionNotifications } from '~~/server/utils/communityCommentMentions'
 import { createApiError } from '~~/server/utils/apiError'
-import { writeAdminAudit } from '~~/server/utils/adminAudit'
+import { recordAdminAudit } from '~~/server/utils/admin-audit'
 
 export default defineEventHandler(async (event) => {
   const user = requireCommunityReviewer(event)
@@ -60,10 +60,10 @@ export default defineEventHandler(async (event) => {
 
   /** 审核落库：记录「谁审核了谁的评论、结果是什么」 */
   const auditReview = async () => {
-    await writeAdminAudit(event, {
-      action: action === 'approve' ? 'COMMUNITY_COMMENT_APPROVE' : 'COMMUNITY_COMMENT_REJECT',
-      target: `评论 #${commentId}（作者 ${authorLabel}）`,
-      detail: `结果：${action === 'approve' ? '通过' : '驳回'}${
+    await recordAdminAudit(event, action === 'approve' ? 'COMMUNITY_COMMENT_APPROVE' : 'COMMUNITY_COMMENT_REJECT', {
+      targetType: 'comment',
+      targetId: `评论 #${commentId}（作者 ${authorLabel}）`,
+      summary: `结果：${action === 'approve' ? '通过' : '驳回'}${
         note ? `；说明：${note}` : ''
       }${row.content ? `；内容：${row.content.replace(/\s+/g, ' ').slice(0, 30)}` : ''}`
     })

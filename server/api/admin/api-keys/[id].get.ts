@@ -6,15 +6,6 @@ import { eq } from 'drizzle-orm'
  * GET /api/admin/api-keys/[id]
  */
 export default defineEventHandler(async (event) => {
-  // 检查用户权限 - 管理员及以上可以管理 API Key
-  const user = event.context.user
-  if (!user || !['ADMIN', 'SUPER_ADMIN'].includes(user.role)) {
-    throw createError({
-      statusCode: 403,
-      message: '仅管理员及以上可以管理 API Key'
-    })
-  }
-
   const apiKeyId = getRouterParam(event, 'id')
 
   if (!apiKeyId) {

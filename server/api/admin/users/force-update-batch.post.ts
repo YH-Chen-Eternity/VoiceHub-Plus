@@ -17,7 +17,7 @@ import { db } from '~/drizzle/db'
 import { users } from '~/drizzle/schema'
 import { createApiError } from '~~/server/utils/apiError'
 import { createSystemNotification } from '~~/server/services/notificationService'
-import { writeAdminAudit } from '~~/server/utils/adminAudit'
+import { recordAdminAudit } from '~~/server/utils/admin-audit'
 
 const batchSchema = z.object({
   userIds: z.array(z.number().int().positive()).min(1, '请至少选择一位用户').max(200, '单次最多 200 位用户'),
@@ -27,9 +27,6 @@ const batchSchema = z.object({
 
 export default defineEventHandler(async (event) => {
   const operator = event.context.user
-  if (!operator || !['ADMIN', 'SUPER_ADMIN'].includes(operator.role)) {
-    throw createApiError(403, 'AUTH_FORBIDDEN', '没有权限执行该操作')
-  }
 
   const parsed = batchSchema.safeParse(await readBody(event))
   if (!parsed.success) {
@@ -106,10 +103,10 @@ export default defineEventHandler(async (event) => {
     )
   }
 
-  await writeAdminAudit(event, {
-    action: 'USER_FORCE_UPDATE_BATCH',
-    target: `${allowed.length} 位用户`,
-    detail:
+  await recordAdminAudit(event, 'USER_FORCE_UPDATE_BATCH', {
+    targetType: 'user',
+    targetId: `${allowed.length} 位用户`,
+    summary:
       `要求更新：${items.join('、')}；ID：${allowed.slice(0, 20).join(',')}` +
       (allowed.length > 20 ? ` 等 ${allowed.length} 人` : '') +
       (skipped.length > 0 ? `；跳过 ${skipped.length} 人` : '')

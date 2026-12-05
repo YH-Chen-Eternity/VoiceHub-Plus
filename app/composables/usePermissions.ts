@@ -3,107 +3,74 @@
 // Modified by YH-Chen on 2026-10-17
 import { computed } from 'vue'
 import { useAuth } from './useAuth'
+import {
+  ADMIN_CONSOLE_ROLES,
+  MANAGER_ROLES,
+  PAGE_PERMISSIONS,
+  PRIV_GRANT,
+  PRIV_ROLE_TEMPLATE,
+  canAccessAdminConsole,
+  canAccessAdminPage,
+  canAssignRole,
+  canUseAdminPage,
+  hasPermission,
+} from '~/utils/admin-permissions'
 import { DEFAULT_ROLE_PAGES } from '~~/types/rolePages'
 
 export const usePermissions = () => {
   const auth = useAuth()
 
-  // 检查用户是否可以访问后台
-  const canAccessAdmin = computed(() => {
-    if (!auth.user.value) return false
-    const role = auth.user.value.role
-    return ['SONG_ADMIN', 'BROADCASTER', 'REVIEWER', 'ADMIN', 'SUPER_ADMIN'].includes(role)
+  // 权限码由认证接口下发；未取得权限时不展示管理能力。
+  const perms = computed(() => {
+    const current = auth.user.value as any
+    if (!current) return []
+    if (Array.isArray(current.perms)) return current.perms
+    return []
   })
+
+  // 检查用户是否可以访问后台
+  const canAccessAdmin = computed(() => canAccessAdminConsole(perms.value))
 
   // 检查用户是否可以访问指定页面
-  // 可配置角色（ADMIN/SONG_ADMIN/BROADCASTER/REVIEWER）优先后端下发的 effectivePages
-  // （超管在「角色权限」页配置，登录/verify 时随用户返回）；未下发时回退内置默认。
+  // Plus 页面级回退：优先按上游权限码判定；未命中时回落到 rolePages 生效页面，
+  // 让 BROADCASTER / REVIEWER 等 Plus 角色的后台可见性仍由角色页面配置决定。
   const canAccessPage = (page: string): boolean => {
-    if (!auth.user.value) return false
-
-    const role = auth.user.value.role
-
-    // 超级管理员可以访问所有页面
+    const role = auth.user.value?.role || ''
     if (role === 'SUPER_ADMIN') return true
-
-    // 数据库与角色权限配置页为超管专属
-    if (page === 'database' || page === 'role-permissions') return false
-
-    const effective = auth.user.value.effectivePages
-    if (Array.isArray(effective)) {
-      // 纵深防御：超管专属页不因 effectivePages 下发而放行（上方已硬拦截，此处兜底过滤）
-      return effective.includes(page) && page !== 'database' && page !== 'role-permissions'
-    }
-
-    // 回退：内置默认页面（单一来源 types/rolePages DEFAULT_ROLE_PAGES，与后端一致）
-    return (DEFAULT_ROLE_PAGES as Record<string, string[]>)[role]?.includes(page) ?? false
+    if (canAccessAdminPage(perms.value, page)) return true
+    const effectivePages = (auth.user.value as any)?.effectivePages
+    const pages = Array.isArray(effectivePages)
+      ? effectivePages
+      : DEFAULT_ROLE_PAGES[role as keyof typeof DEFAULT_ROLE_PAGES] || []
+    return pages.includes(page)
   }
+  const canUsePage = (page: string): boolean => canUseAdminPage(perms.value, page)
+  const can = (code: string): boolean => canAccessAdmin.value && hasPermission(perms.value, code)
 
-  // 获取用户可访问的页面列表
+  // 获取用户可访问的页面列表（修改密码不属于后台页面）
+  // Plus：上游权限码可达页面 ∪ rolePages 生效页面，再按 PAGE_PERMISSIONS 顺序排序
   const getUserPages = computed(() => {
-    if (!auth.user.value) return []
-
-    const role = auth.user.value.role
-
-    // 可配置角色优先后端下发的生效页面；过滤超管专属页（纵深防御）
-    const effective = auth.user.value.effectivePages
-    if (role !== 'SUPER_ADMIN' && Array.isArray(effective)) {
-      return effective.filter((p) => p !== 'database' && p !== 'role-permissions')
+    const pages = new Set<string>(
+      Object.keys(PAGE_PERMISSIONS).filter((page) => page !== 'password' && canAccessAdminPage(perms.value, page))
+    )
+    const role = auth.user.value?.role || ''
+    const effectivePages = (auth.user.value as any)?.effectivePages
+    const rolePages = Array.isArray(effectivePages)
+      ? effectivePages
+      : DEFAULT_ROLE_PAGES[role as keyof typeof DEFAULT_ROLE_PAGES] || []
+    for (const page of rolePages) {
+      if (page !== 'password') pages.add(page)
     }
-
-    switch (role) {
-      case 'SUPER_ADMIN':
-        return [
-          'overview',
-          'schedule',
-          'print',
-          'songs',
-          'users',
-          'grade-class',
-          'notifications',
-          'smtp-config',
-          'playtimes',
-          'request-times',
-          'semesters',
-          'blacklist',
-          'site-config',
-          'database',
-          'role-permissions',
-          'api-keys',
-          'data-analysis',
-          'music-source',
-          'review-notes',
-          'review-users',
-          'announcement',
-          'system-board',
-          'attack-logs',
-          'edge-protection',
-          'ops-notification',
-          'community-review',
-          'community-comment-review',
-          'community-archive',
-          'community-boards',
-          'community-titles',
-          'community-users',
-          'community-settings',
-          'community-reports',
-          'community-overview'
-        ]
-      // 可配置角色默认页统一取自 types/rolePages DEFAULT_ROLE_PAGES（单一来源）
-      case 'ADMIN':
-        return [...DEFAULT_ROLE_PAGES.ADMIN]
-      case 'SONG_ADMIN':
-        return [...DEFAULT_ROLE_PAGES.SONG_ADMIN]
-      case 'BROADCASTER':
-        return [...DEFAULT_ROLE_PAGES.BROADCASTER]
-      case 'REVIEWER':
-        return [...DEFAULT_ROLE_PAGES.REVIEWER]
-      default:
-        return []
-    }
+    const order = Object.keys(PAGE_PERMISSIONS)
+    return [...pages].sort((a, b) => {
+      const ai = order.indexOf(a)
+      const bi = order.indexOf(b)
+      if (ai === -1 || bi === -1) return ai === -1 ? (bi === -1 ? 0 : 1) : -1
+      return ai - bi
+    })
   })
 
-  // 角色检查
+  // 角色检查：用于身份展示，能力判断一律走权限码
   const isUser = computed(() => auth.user.value?.role === 'USER')
   // 发稿员：普通用户层级，仅豁免社区发帖/评论/图片限流，不进入管理后台
   const isContributor = computed(() => auth.user.value?.role === 'CONTRIBUTOR')
@@ -113,28 +80,13 @@ export const usePermissions = () => {
   const isAdmin = computed(() => auth.user.value?.role === 'ADMIN')
   const isSuperAdmin = computed(() => auth.user.value?.role === 'SUPER_ADMIN')
 
-  // 权限组合检查
-  const isAdminOrAbove = computed(() => {
-    const role = auth.user.value?.role
-    return ['ADMIN', 'SUPER_ADMIN'].includes(role)
-  })
+  const isAdminOrAbove = computed(() => MANAGER_ROLES.includes(auth.user.value?.role || ''))
+  const isSongAdminOrAbove = computed(() => ADMIN_CONSOLE_ROLES.includes(auth.user.value?.role || ''))
 
-  const isSongAdminOrAbove = computed(() => {
-    const role = auth.user.value?.role
-    return ['SONG_ADMIN', 'ADMIN', 'SUPER_ADMIN'].includes(role)
-  })
-
-  // 检查是否可以管理用户角色
-  const canManageUserRole = (targetRole: string): boolean => {
-    if (!auth.user.value) return false
-
-    // 只有超级管理员可以分配角色
-    if (auth.user.value.role === 'SUPER_ADMIN') {
-      return ['USER', 'CONTRIBUTOR', 'SONG_ADMIN', 'BROADCASTER', 'REVIEWER', 'ADMIN'].includes(targetRole)
-    }
-
-    return false
-  }
+  // 角色分配受独立权限码与受保护角色约束，判定口径与后端 canAssignRole 一致
+  // availableRoles 传入含动态角色的完整名单时按其判定
+  const canManageUserRole = (targetRole: string, availableRoles?: readonly string[]): boolean =>
+    canAssignRole(auth.user.value, targetRole, availableRoles)
 
   // 社区权限
   const canReviewCommunity = computed(() => {
@@ -145,16 +97,21 @@ export const usePermissions = () => {
   const isCommunityAdmin = computed(() => ['ADMIN', 'SUPER_ADMIN'].includes(auth.user.value?.role || ''))
 
   // 检查是否可以打印排期
-  const canPrintSchedule = computed(() => {
-    if (!auth.user.value) return false
-    const role = auth.user.value.role
-    return ['SONG_ADMIN', 'ADMIN', 'SUPER_ADMIN'].includes(role)
-  })
+  const canPrintSchedule = computed(() => can('schedule:read'))
+
+  // 授权能力：编辑角色模板（权限矩阵）/ 按用户显式授权
+  const canManageRoleTemplates = computed(() => can(PRIV_ROLE_TEMPLATE))
+  const canGrantPermissions = computed(() => can(PRIV_GRANT))
 
   return {
+    // 权限码
+    perms,
+    can,
+
     // 页面访问权限
     canAccessAdmin,
     canAccessPage,
+    canUsePage,
     getUserPages,
 
     // 角色检查
@@ -170,6 +127,8 @@ export const usePermissions = () => {
 
     // 功能权限
     canPrintSchedule,
+    canManageRoleTemplates,
+    canGrantPermissions,
 
     // 社区权限
     canReviewCommunity,

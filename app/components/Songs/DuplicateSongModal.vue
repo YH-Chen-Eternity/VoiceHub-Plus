@@ -1,6 +1,3 @@
-<!--
-Modified by YH-Chen on 2026-10-17
--->
 <template>
   <Transition
     enter-active-class="transition duration-300 ease-out"
@@ -55,7 +52,7 @@ Modified by YH-Chen on 2026-10-17
               <img
                 v-if="song.cover"
                 :alt="song.title"
-                :src="convertToHttps(song.cover)"
+                :src="getCoverThumbUrl(song.cover)"
                 class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
                 referrerpolicy="no-referrer"
                 @error="handleImageError"
@@ -123,8 +120,8 @@ Modified by YH-Chen on 2026-10-17
 
 <script lang="ts" setup>
 import { computed, ref } from 'vue'
-import type { Song } from '~~/types'
-import { convertToHttps } from '~/utils/url'
+import type { Song } from '~/types'
+import { getCoverThumbUrl } from '~/utils/url'
 import Icon from '~/components/UI/Icon.vue'
 import { useLocale } from '~/utils/locale'
 

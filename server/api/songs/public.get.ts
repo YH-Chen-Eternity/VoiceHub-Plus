@@ -1,17 +1,19 @@
-/* Modified by YH-Chen-Eternity on 2026-10-23 */
-
-// Modified by YH-Chen on 2026-10-17
+import { hasAdminPermission } from '~~/app/utils/admin-permissions'
 import { createError, defineEventHandler, getQuery } from 'h3'
 import { client } from '~/drizzle/db'
 import { formatDateTime, getBeijingTimeISOString } from '~/utils/timeUtils'
 import { SUBMISSION_NOTE_STATUS } from '~~/server/config/constants'
 import { maskPublicScheduleData,
-  applySubmissionAnonymityToSchedules,
   stripAnonymousSongIdentifiersFromSchedules,
+  applySubmissionAnonymityToSchedules,
   type PublicScheduleItem
 } from '../../utils/studentMask'
 import { verifyUserAuth } from '../../utils/auth'
 import { formatDisambiguatedName, NAME_DISAMBIGUATION_CTES } from '~~/server/utils/userDisplayName'
+import { parseScheduleDateQuery } from '~~/server/utils/schedule-date-query'
+import { getServerDate } from '~~/server/utils/serverTime'
+import { loadSongStorageConfig } from '~~/server/utils/storage/settings'
+import { songStoragePlayback } from '~~/server/utils/storage/song-storage'
 
 const isSchemaCompatibilityError = (error: unknown) => {
   const value = error as { code?: string; cause?: { code?: string } } | null
@@ -20,7 +22,13 @@ const isSchemaCompatibilityError = (error: unknown) => {
 }
 
 // 可选迁移尚未完成时，只依赖初始表结构返回基础排期，避免首页整体不可用。
-const loadBasicSchedules = async (client: any, semester: string, user: any, isAdmin: boolean) => {
+const loadBasicSchedules = async (
+  client: any,
+  semester: string,
+  user: any,
+  isAdmin: boolean,
+  dateRange: ReturnType<typeof parseScheduleDateQuery>
+) => {
   const params: any[] = []
   const conditions: string[] = []
   const scheduleDraftColumn = await client.unsafe(`
@@ -34,6 +42,10 @@ const loadBasicSchedules = async (client: any, semester: string, user: any, isAd
   if (scheduleDraftColumn.length > 0) conditions.push('sch."isDraft" = false')
   if (semester) conditions.push('s.semester = $1')
   if (semester) params.push(semester)
+  if (dateRange) {
+    conditions.push(`sch."playDate" >= $${params.length + 1}`, `sch."playDate" < $${params.length + 2}`)
+    params.push(dateRange.startOfDay.toISOString(), dateRange.endOfDay.toISOString())
+  }
   const rows = await client.unsafe(`
     SELECT
       sch.id,
@@ -51,7 +63,6 @@ const loadBasicSchedules = async (client: any, semester: string, user: any, isAd
       s.semester,
       s."requesterId",
       s."createdAt",
-      s."submissionAnonymous",
       u.name AS "requesterName",
       u.grade AS "requesterGrade",
       u.class AS "requesterClass",
@@ -105,9 +116,9 @@ const loadBasicSchedules = async (client: any, semester: string, user: any, isAd
       hasSubmissionNote: false,
       submissionNote: null,
       submissionNotePublic: false,
+      submissionAnonymous: false,
       preferredPlayTimeId: null,
       requesterId: row.requesterId ? Number(row.requesterId) : null,
-      submissionAnonymous: row.submissionAnonymous === true,
       replayRequestCount: 0,
       replayRequesters: [],
       isReplay: false
@@ -115,22 +126,22 @@ const loadBasicSchedules = async (client: any, semester: string, user: any, isAd
   })) as PublicScheduleItem[]
   if (hideStudentInfo && !isAdmin) maskPublicScheduleData(schedules)
   if (!user) stripAnonymousSongIdentifiersFromSchedules(schedules)
-  applySubmissionAnonymityToSchedules(schedules, { id: user?.id ?? null, isAdmin })
   return schedules
 }
 
 export default defineEventHandler(async (event) => {
+  const query = getQuery(event)
+  const dateRange = parseScheduleDateQuery(query.date)
   let authenticatedUser: any = null
   let authenticatedIsAdmin = false
   try {
-    const query = getQuery(event)
     const semester = String(query.semester || '').trim()
 
     const authResult = event.context.authRejected
       ? { success: false, user: null }
       : await verifyUserAuth(event)
     const user = authResult.success ? authResult.user : null
-    const isAdmin = Boolean(user && ['ADMIN', 'SUPER_ADMIN', 'SONG_ADMIN'].includes(user.role))
+    const isAdmin = Boolean(user && hasAdminPermission(user, 'schedule:read'))
     authenticatedUser = user
     authenticatedIsAdmin = isAdmin
 
@@ -150,6 +161,10 @@ export default defineEventHandler(async (event) => {
     const beforeEnabled = scheduleRangeResult[0]?.scheduleDaysBeforeEnabled === true
     const afterEnabled = scheduleRangeResult[0]?.scheduleDaysAfterEnabled === true
     let dateRangeCondition = ''
+    if (dateRange) {
+      dateRangeCondition += ` AND sch."playDate" >= $${params.length + 1} AND sch."playDate" < $${params.length + 2}`
+      params.push(dateRange.startOfDay.toISOString(), dateRange.endOfDay.toISOString())
+    }
     if (!isAdmin && (beforeEnabled || afterEnabled)) {
       const today = new Date(`${getBeijingTimeISOString().slice(0, 10)}T00:00:00.000Z`)
       if (beforeEnabled) {
@@ -269,6 +284,7 @@ export default defineEventHandler(async (event) => {
         s."musicId",
         s."durationSeconds",
         s."playUrl",
+        s."storageKey",
         s.semester,
         s."requesterId",
         s."cardCodeId" IS NOT NULL AS "usedCardCode",
@@ -320,6 +336,8 @@ export default defineEventHandler(async (event) => {
 
     const rows = await client.unsafe(schedulesQuery, params)
     const shouldHideStudentInfo = rows[0]?.hideStudentInfo ?? true
+    const storageConfig = await loadSongStorageConfig()
+    const storageNow = getServerDate()
 
     const formattedSchedules = rows.map((row: any) => {
       const collaborators = Array.isArray(row.collaborators)
@@ -420,7 +438,7 @@ export default defineEventHandler(async (event) => {
           musicPlatform: row.musicPlatform || null,
           musicId: row.musicId || null,
           durationSeconds: row.durationSeconds || null,
-          playUrl: row.playUrl || null,
+          ...songStoragePlayback({ playUrl: row.playUrl, storageKey: row.storageKey }, storageConfig, storageNow),
           semester: row.semester || null,
           requestedAt: row.createdAt ? formatDateTime(row.createdAt) : null,
           hasSubmissionNote: canViewSubmissionNote,
@@ -441,15 +459,11 @@ export default defineEventHandler(async (event) => {
     if (shouldHideStudentInfo && !isAdmin) {
       maskPublicScheduleData(formattedSchedules)
     }
-    // 逐条匿名：匿名投稿对所有非管理员统一显示「匿名投稿」
-    applySubmissionAnonymityToSchedules(formattedSchedules, { id: user?.id ?? null, isAdmin })
+    // 逐条匿名：匿名投稿对所有非管理员统一把投稿人展示为「匿名投稿」
+    applySubmissionAnonymityToSchedules(formattedSchedules, { id: user?.id ?? null, isAdmin, event })
     if (!user) {
       stripAnonymousSongIdentifiersFromSchedules(formattedSchedules)
     }
-    applySubmissionAnonymityToSchedules(formattedSchedules, {
-      id: authenticatedUser?.id ?? null,
-      isAdmin: authenticatedIsAdmin
-    })
 
     return formattedSchedules
   } catch (error: any) {
@@ -458,8 +472,8 @@ export default defineEventHandler(async (event) => {
     if (isSchemaCompatibilityError(error)) {
       try {
         const fallbackSemester = String(getQuery(event).semester || '').trim()
-        return await loadBasicSchedules(client, fallbackSemester, authenticatedUser, authenticatedIsAdmin)
-      } catch (fallbackError: any) {
+        return await loadBasicSchedules(client, fallbackSemester, authenticatedUser, authenticatedIsAdmin, dateRange)
+      } catch (fallbackError) {
         console.error('基础排期兜底查询失败:', fallbackError)
       }
     }

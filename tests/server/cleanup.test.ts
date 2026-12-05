@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
  * 契约 §7 / §9：日志清理 dryRun 契约静态守卫测试。
  *
  * server/api/ops-board/logs/cleanup.post.ts 依赖 DB 且需 requireSuperAdmin，CI 不起服务，
- * 故读取源码文本断言：dryRun 分支、days clamp（1~3650）、审计 writeAdminAuditRecord、
+ * 故读取源码文本断言：dryRun 分支、days clamp（1~3650）、审计 recordAdminAudit、
  * requireSuperAdmin + no-store，以及「实删被 dryRun 门控」→ dryRun 不删除。
  * 这是静态守卫测试（防止后续改动把预览 / 审计 / clamp 删掉回归），并非真实删除行为测试；
  * 文件未创建时 t.skip，保证 pnpm test 不崩。
@@ -36,7 +36,7 @@ test('dryRun 契约：存在预览分支且手动写审计记录', (t) => {
   if (!ready(t)) return
   assert.match(code, /\bdryRun\b/, '应读取 body.dryRun')
   assert.ok((code.match(/\bdryRun\b/g) || []).length >= 2, 'dryRun 应同时出现在预览分支与实删门控')
-  assert.match(code, /(writeAdminAuditRecord|writeAdminAudit)/, '看板写操作需在端点内手动写审计记录（§10，writeAdminAudit 内部转调 Record）')
+  assert.match(code, /recordAdminAudit/, '看板写操作需在端点内手动写审计记录（§10）')
 })
 
 test('days 边界 clamp（1~3650）与三类日志表', (t) => {

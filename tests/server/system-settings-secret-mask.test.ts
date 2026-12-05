@@ -10,7 +10,7 @@ import {
   omitMaskedSystemSettingsSecrets
 } from '../../server/api/admin/system-settings/secretMask.ts'
 
-// 系统设置凭据脱敏边界：响应与备份产物都不回传密钥
+// 系统设置凭据脱敏边界：响应不回传密钥，备份两侧策略各自固定
 const read = (relative: string) => readFileSync(join(import.meta.dirname, relative), 'utf8')
 
 const AUTO_BACKUP = read('../../server/services/autoBackupService.ts')
@@ -43,11 +43,21 @@ test('空凭据字段保持原值', () => {
   assert.equal(masked.astrbotToken, null)
 })
 
-test('自动备份与手动导出都先脱敏，并整列移除备份渠道配置', () => {
-  for (const [name, source] of [['自动备份', AUTO_BACKUP], ['手动导出', EXPORT_BACKUP]] as const) {
-    assert.match(source, /maskSystemSettingsSecrets/, `${name} 应先脱敏系统设置`)
-    assert.match(source, /delete rest\.autoBackupConfig/, `${name} 应移除含第三方口令的备份渠道配置`)
+test('自动备份产物剔除凭据字段', () => {
+  assert.match(AUTO_BACKUP, /omitMaskedSystemSettingsSecrets\(maskSystemSettingsSecrets\(row\)\)/)
+  const settings = { siteTitle: 'VoiceHub', smtpPassword: 'smtp', astrbotToken: 'bot', oauthStateSecret: 'state',
+    aggregateOAuthAppKey: 'app', autoBackupConfig: 'backup' }
+  const cleaned = omitMaskedSystemSettingsSecrets(maskSystemSettingsSecrets(settings))
+  for (const field of ['smtpPassword', 'astrbotToken', 'oauthStateSecret', 'aggregateOAuthAppKey', 'autoBackupConfig']) {
+    assert.ok(!(field in cleaned), field)
   }
+  assert.equal(cleaned.siteTitle, 'VoiceHub')
+})
+
+test('手动导出保持全量系统设置', () => {
+  const block = EXPORT_BACKUP.match(/tablesToBackup\.systemSettings = \{[\s\S]*?\n {6}\}/)?.[0] ?? ''
+  assert.ok(block, '手动导出缺少 systemSettings 备份定义')
+  assert.doesNotMatch(block, /SENSITIVE_FIELDS|maskSystemSettingsSecrets|filter\(/, '手动导出为 SUPER_ADMIN 专属的全量备份，不做脱敏')
 })
 
 test('恢复白名单保留自动备份配置字段', () => {

@@ -1,27 +1,16 @@
 import { apiKeyPermissions, apiKeys, db, users } from '~/drizzle/db'
 import { and, count, desc, eq, inArray, sql } from 'drizzle-orm'
+import { resolvePagination } from '~~/server/utils/pagination'
 
 /**
  * 获取API Key列表
  * GET /api/admin/api-keys
  */
 export default defineEventHandler(async (event) => {
-  // 检查用户权限 - 管理员及以上可以管理 API Key
-  const user = event.context.user
-  if (!user || !['ADMIN', 'SUPER_ADMIN'].includes(user.role)) {
-    throw createError({
-      statusCode: 403,
-      message: '仅管理员及以上可以管理 API Key'
-    })
-  }
-
   const query = getQuery(event)
-  const page = parseInt(query.page as string) || 1
-  const limit = parseInt(query.limit as string) || 20
+  const { page, limit, offset } = resolvePagination(query.page, query.limit, 20, 200)
   const search = (query.search as string) || ''
   const status = query.status as string // 'active', 'inactive', 'expired'
-
-  const offset = (page - 1) * limit
 
   try {
     // 构建查询条件
@@ -89,7 +78,7 @@ export default defineEventHandler(async (event) => {
 
     // 获取每个API Key的权限
     const apiKeyIds = apiKeysList.map((key) => key.id).filter((id) => id != null)
-    let permissions: any[] = []
+    let permissions = []
     if (apiKeyIds.length > 0) {
       try {
         permissions = await db
@@ -104,7 +93,7 @@ export default defineEventHandler(async (event) => {
         if (!Array.isArray(permissions)) {
           permissions = []
         }
-      } catch (permError: any) {
+      } catch (permError) {
         console.error('获取权限数据失败:', permError)
         permissions = []
       }
@@ -135,13 +124,13 @@ export default defineEventHandler(async (event) => {
           }
         }
       }
-    } catch (mapError: any) {
+    } catch (mapError) {
       console.error('组织权限数据失败:', mapError)
       // permissionsMap已经初始化为空对象，继续执行
     }
 
     // 组合结果
-    let result: any[] = []
+    let result = []
     try {
       if (Array.isArray(apiKeysList)) {
         result = apiKeysList
@@ -166,14 +155,14 @@ export default defineEventHandler(async (event) => {
                     ? 'expired'
                     : 'active'
               }
-            } catch (keyError: any) {
+            } catch (keyError) {
               console.error('处理API Key数据失败:', keyError)
               return null
             }
           })
           .filter(Boolean) // 过滤掉null值
       }
-    } catch (resultError: any) {
+    } catch (resultError) {
       console.error('组合结果失败:', resultError)
       result = []
     }

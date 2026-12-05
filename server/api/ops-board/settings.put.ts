@@ -5,7 +5,7 @@
 import { defineEventHandler, readBody } from 'h3'
 import { requireSuperAdmin } from '~~/server/utils/requireAdmin'
 import { createApiError } from '~~/server/utils/apiError'
-import { writeAdminAudit } from '~~/server/utils/adminAudit'
+import { recordAdminAudit } from '~~/server/utils/admin-audit'
 import { setOpsBoardNoStore, writeOpsBoardSettings } from './_shared'
 
 export default defineEventHandler(async (event) => {
@@ -51,10 +51,10 @@ export default defineEventHandler(async (event) => {
   }
 
   const changes = { cosQuotaBytes, logRetentionDays }
-  await writeAdminAudit(event, {
-    action: 'OPS_BOARD_SETTINGS_UPDATE',
-    target: 'OpsBoardSettings',
-    detail: JSON.stringify(changes)
+  await recordAdminAudit(event, 'OPS_BOARD_SETTINGS_UPDATE', {
+    targetType: 'settings',
+    targetId: 'OpsBoardSettings',
+    summary: JSON.stringify(changes)
   })
   console.info(
     '[ops-board][audit]',

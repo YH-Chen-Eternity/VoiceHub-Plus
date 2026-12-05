@@ -77,7 +77,7 @@
               <AppSpinner v-if="control.isLoadingTrack.value" :size="20" color="white" />
               <Icon
                 v-else
-                :name="control.isPlaying.value ? 'pause' : 'play'"
+                :name="control.isPlaying.value || sync.globalAudioPlayer.scheduleWaiting.value ? 'pause' : 'play'"
                 :size="24"
                 color="white"
               />
@@ -130,7 +130,7 @@
           <div class="time">
             <!-- 进度条 -->
             <div
-              ref="progressBarEl"
+              ref="progressBar"
               class="progress-bar"
               @click="handleSeekToPosition"
               @mousedown="handleStartDrag"
@@ -142,7 +142,7 @@
             <!-- 时间和音质显示 -->
             <div class="time-details-and-audio-q">
               <span class="current-time">{{ formatTime(control.currentTime.value) }}</span>
-              <div class="audio-quality" title="音质设置" @click="toggleQualitySettings">
+              <div v-if="showQualityControl" class="audio-quality" title="音质设置" @click="toggleQualitySettings">
                 <span>{{ currentQualityText }}</span>
               </div>
               <span
@@ -185,11 +185,11 @@
               <span
                 :class="{ disabled: control.hasError.value || control.isLoadingTrack.value }"
                 class="play-pause-btn music-icon"
-                title="播放/暂停"
+                :title="sync.globalAudioPlayer.scheduleWaiting.value ? audioPlayerLocale.scheduleWaiting : audioPlayerLocale.playPause"
                 @click="handleTogglePlay"
               >
                 <AppSpinner v-if="control.isLoadingTrack.value" :size="18" color="white" />
-                <Icon v-else-if="control.isPlaying.value" name="pause" size="24" />
+                <Icon v-else-if="control.isPlaying.value || sync.globalAudioPlayer.scheduleWaiting.value" name="pause" size="24" />
                 <Icon v-else name="play" size="24" />
               </span>
 
@@ -214,7 +214,7 @@
 
         <!-- 音质选择下拉菜单 -->
         <Transition name="quality-dropdown">
-          <div v-if="showQualitySettings" class="quality-dropdown" data-player-no-drag>
+          <div v-if="showQualitySettings && showQualityControl" class="quality-dropdown" data-player-no-drag>
             <div
               v-for="option in currentPlatformOptions"
               :key="option.value"
@@ -263,7 +263,9 @@
             @loadstart="handleLoadStart"
             @pause="handlePause"
             @play="handlePlay"
+            @stalled="handleNetworkStall"
             @timeupdate="handleTimeUpdate"
+            @waiting="handleNetworkStall"
           />
         </ClientOnly>
       </div>
@@ -325,12 +327,14 @@ import { getBilibiliUrl, getCoverThumbUrl } from '~/utils/url'
 import { scrobbleSong } from '~/utils/neteaseApi'
 import { useLocale } from '~/utils/locale'
 import { isBilibiliSong } from '~/utils/bilibiliSource'
+import { getDirectPlayUrl } from '~/utils/playbackSource'
 import { PLATFORM_AUTHORIZED_PLATFORMS } from '~/utils/platforms'
 import { markPlaybackUrlInvalid } from '~/utils/invalidPlaybackUrls'
 import { isPreviewClipDuration, normalizeDurationSeconds } from '~/utils/preview-duration'
 import { useTheme } from '~/composables/useTheme'
 import {
   getCachedMusicUrlSource,
+  getCachedMusicUrlQuality,
   getMusicUrlResult,
   isKnownInvalidQqAudioUrl
 } from '~/utils/musicUrl'
@@ -365,7 +369,7 @@ const emit = defineEmits(['close', 'ended', 'error', 'songChange'])
 // 使用 composables
 const control = useAudioPlayerControl()
 const sync = useAudioPlayerSync()
-const { getQualityLabel, getQuality, getQualityOptions, saveQuality } = useAudioQuality()
+const { getQualityLabel, getQuality, getQualityOptions, saveQuality, getNeteaseQualityLabel } = useAudioQuality()
 const enhanced = useAudioPlayerEnhanced()
 const mediaSession = useMediaSession()
 const wakeLock = useWakeLock()
@@ -381,7 +385,7 @@ const {
 
 // 组件引用
 const audioElementRef = ref(null)
-const progressBarEl = ref(null)
+const playerControlsRef = ref(null)
 const widgetRef = ref(null)
 
 // UI 状态
@@ -412,6 +416,8 @@ const NETEASE_SCROBBLE_MIN_SECONDS = 30
 const NETEASE_SCROBBLE_SHORT_AUDIO_RATIO = 0.8
 const MAX_NETEASE_SCROBBLE_RETRIES = 3
 const failedPlaybackSources = ref<string[]>([])
+// 已重载过直链的歌曲，避免同一首歌反复失败循环
+const retriedDirectPlayKeys = new Set()
 const neteaseScrobbleReportedKey = ref<string | null>(null)
 const neteaseScrobblePendingKey = ref<string | null>(null)
 const neteaseScrobbleRetryCount = ref(0)
@@ -420,6 +426,7 @@ const neteaseScrobblePlayEpoch = ref(0)
 
 // 获取音频播放器引用
 const audioPlayer = computed(() => audioElementRef.value?.audioPlayer)
+const progressBar = computed(() => playerControlsRef.value?.progressBar)
 
 // 记录最近一首歌曲，避免关闭过程中props.song为空导致渲染错误
 const lastSong = ref(null)
@@ -481,7 +488,7 @@ const resolveFallbackUrl = () => {
   const song = activeSong.value
   if (!song) return null
 
-  const playUrl = normalizeHttpUrl(song.playUrl)
+  const playUrl = normalizeHttpUrl(getDirectPlayUrl(song))
   if (playUrl) return playUrl
 
   if (isBilibiliSong(song)) {
@@ -553,18 +560,14 @@ const resetNeteaseScrobbleState = () => {
 }
 
 const getPreviewSongKey = (song) =>
-  song?.id ? `${song.id}:${song.musicPlatform}:${song.musicId}` : ''
+  song?.id ? `${song.id}:${song.musicPlatform}:${song.musicId}:${song.schedulePlaybackKey ?? ''}` : ''
 
 let sourceRecoveryEpoch = 0
-// 同一首歌可能连续触发多轮换源（error / 时长异常重入）：每轮入口取一个递增 token，
-// 只让最后一轮继续推进，避免两轮 fallback 并发改 src 相互覆盖
-let sourceRecoveryAttempt = 0
-let badDurationFixTask: { cancel: () => void } | null = null
+let badDurationFixTask = null
 let previewWarnedSongKey = ''
 
 const invalidateSourceRecovery = () => {
   sourceRecoveryEpoch++
-  sourceRecoveryAttempt++
   const task = badDurationFixTask
   badDurationFixTask = null
   task?.cancel()
@@ -583,6 +586,7 @@ watch(
       lastOpenedFallbackSongId.value = null
       isFallbackHandling.value = false
       failedPlaybackSources.value = []
+      retriedDirectPlayKeys.clear()
       resetNeteaseScrobbleState()
       enhanced.resetRetryState()
     }
@@ -617,8 +621,10 @@ const buildFallbackResolveOptions = (song, excludeSources) => {
   }
 }
 
+// options.silent 为 true 时不弹内置换源提示，由调用方按场景自行提示
 const trySwitchPlaybackSource = async (options = { silent: false }) => {
   const song = activeSong.value
+  if (song?.audioSource === 'storage') return retryDirectPlayUrlOnce()
   if (!song?.musicPlatform || !song?.musicId || isBilibiliSong(song)) {
     return false
   }
@@ -641,12 +647,7 @@ const trySwitchPlaybackSource = async (options = { silent: false }) => {
   control.isLoadingTrack.value = true
   const playbackKey = getPreviewSongKey(song)
   const recoveryEpoch = sourceRecoveryEpoch
-  // 入口 token 后发者胜：并发 fallback 时先发起的那轮在 await 后自行退出，
-  // 不再出现两轮同时改写 currentSrc / 播放状态
-  const recoveryAttempt = ++sourceRecoveryAttempt
-  const isCurrentRecovery = () =>
-    recoveryAttempt === sourceRecoveryAttempt &&
-    isSourceRecoveryCurrent(playbackKey, recoveryEpoch)
+  const isCurrentRecovery = () => isSourceRecoveryCurrent(playbackKey, recoveryEpoch)
   const resumePosition = audioPlayer.value?.currentTime || 0
 
   try {
@@ -678,7 +679,7 @@ const trySwitchPlaybackSource = async (options = { silent: false }) => {
       }
     }
 
-    sync.globalAudioPlayer.playSong(updatedSong)
+    sync.globalAudioPlayer.updateCurrentSong(updatedSong)
     emit('songChange', updatedSong)
 
     if (!options.silent && window.$showNotification) {
@@ -729,13 +730,54 @@ const trySwitchPlaybackSource = async (options = { silent: false }) => {
   }
 }
 
-const normalizeSongDurationSeconds = (value) => normalizeDurationSeconds(value)
+// CDN 偶发阶段限速时音频会无限停在 readyState 0/1，按超时换源而不是一直转圈
+const PLAYBACK_STALL_TIMEOUT_MS = 8000
+let stallTimer = null
+
+const clearStallWatch = () => {
+  if (stallTimer) {
+    clearTimeout(stallTimer)
+    stallTimer = null
+  }
+}
+
+const armStallWatch = () => {
+  if (stallTimer !== null) return
+  stallTimer = setTimeout(checkPlaybackStall, PLAYBACK_STALL_TIMEOUT_MS)
+}
+
+const checkPlaybackStall = async () => {
+  stallTimer = null
+  const element = audioPlayer.value
+  if (!element || isFallbackHandling.value) return
+  // 已缓冲到可播放或用户已暂停时不处理
+  if (element.readyState >= 3) return
+  if (element.paused && !control.isPlaying.value && !control.isLoadingTrack.value) return
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return
+
+  const playbackIdentity = getPreviewSongKey(activeSong.value)
+  const recoveryEpoch = sourceRecoveryEpoch
+  const switched = await trySwitchPlaybackSource({ silent: true })
+  if (!isSourceRecoveryCurrent(playbackIdentity, recoveryEpoch)) return
+  if (switched) {
+    if (window.$showNotification) {
+      window.$showNotification(audioPlayerLocale.value.slowNetworkRetry, 'warning')
+    }
+    return
+  }
+  if (window.$showNotification) {
+    window.$showNotification(audioPlayerLocale.value.slowNetworkFailed, 'warning')
+  }
+  await handleError(new Error('音频加载超时'), { skipSourceSwitch: true })
+}
 
 const isInvalidTencentAudio = (duration, url) => {
   if (activeSong.value?.musicPlatform !== 'tencent') return false
 
   const numericDuration = Number(duration)
-  const expectedDuration = normalizeSongDurationSeconds(activeSong.value?.duration)
+  const expectedDuration = normalizeDurationSeconds(
+    activeSong.value?.duration ?? activeSong.value?.durationSeconds
+  )
   if (
     expectedDuration >= MIN_VALID_QQ_AUDIO_DURATION &&
     Number.isFinite(numericDuration) &&
@@ -751,9 +793,9 @@ const isInvalidTencentAudio = (duration, url) => {
 // 受授权控制的音源可能只返回试听片段；B 站与语音条目不参与判定
 const isPreviewAudio = (duration) => {
   const song = activeSong.value
-  if (!song || !PLATFORM_AUTHORIZED_PLATFORMS.includes(song.musicPlatform)) return false
+  if (!song || song.audioSource === 'storage' || !PLATFORM_AUTHORIZED_PLATFORMS.includes(song.musicPlatform)) return false
   if (song.sourceInfo?.type === 'voice') return false
-  const expected = normalizeSongDurationSeconds(song.duration ?? song.durationSeconds)
+  const expected = normalizeDurationSeconds(song.duration ?? song.durationSeconds)
   return isPreviewClipDuration(duration, expected)
 }
 
@@ -806,7 +848,7 @@ const maybeSwitchForBadDuration = async (duration) => {
   })
   badDurationFixTask = task
 
-  // 自动换源不弹"已切换备用音源"，只在最终仍为试听片段时提示
+  // 自动换源不弹“已切换备用音源”，只在最终仍为试听片段时提示
   const fixPromise = trySwitchPlaybackSource({ silent: true })
     .then((switched) => {
       if (!isSourceRecoveryCurrent(songKey, epoch)) return false
@@ -865,7 +907,7 @@ const getNeteaseScrobbleSourceId = (song, songId) => {
 }
 
 const getNeteaseScrobbleThreshold = (durationValue) => {
-  const normalizedDuration = normalizeSongDurationSeconds(durationValue)
+  const normalizedDuration = normalizeDurationSeconds(durationValue)
   if (!normalizedDuration) return NETEASE_SCROBBLE_MIN_SECONDS
   return Math.min(
     NETEASE_SCROBBLE_MIN_SECONDS,
@@ -912,7 +954,7 @@ const tryScrobbleNeteaseSong = async (currentTimeValue, durationValue, isEnded =
   const playEpoch = neteaseScrobblePlayEpoch.value
   try {
     const totalSec =
-      normalizeSongDurationSeconds(durationValue) || normalizeSongDurationSeconds(song.duration)
+      normalizeDurationSeconds(durationValue) || normalizeDurationSeconds(song.duration)
     const playTime = Math.max(
       1,
       Math.round(Math.min(currentTimeValue, totalSec || currentTimeValue))
@@ -1007,6 +1049,7 @@ const handlePlay = () => {
 }
 
 const handlePause = () => {
+  clearStallWatch()
   control.onPause()
 
   if (isSyncingFromGlobal.value) return
@@ -1051,6 +1094,7 @@ watch(
 
 const handleDurationChange = async () => {
   if (!audioPlayer.value || isFallbackHandling.value) return
+
   await maybeSwitchForBadDuration(audioPlayer.value.duration)
 }
 
@@ -1092,9 +1136,9 @@ const handleLoaded = async () => {
   )
 
   // 如果歌曲有平台信息，主动获取并等待歌词加载完成后单独传递歌词
-  if (props.song?.musicPlatform && props.song?.musicId) {
+  if ((props.song?.musicPlatform && props.song?.musicId) || props.song?.audioSource === 'storage') {
     // 主动触发歌词获取
-    await control.lyrics.fetchLyrics(props.song.musicPlatform, props.song.musicId, {
+    await control.lyrics.fetchLyrics(props.song.musicPlatform || '', props.song.musicId || '', {
       title: props.song.title,
       artist: props.song.artist,
       album: props.song.album
@@ -1148,7 +1192,49 @@ const handleLoaded = async () => {
   }, 100)
 }
 
-const handleError = async (error) => {
+// 自定义直链歌曲无平台音源可换，失败后先重载一次再走打开原链接兜底
+// 重载/起播期间会再次触发 error 事件，用该标记忽略重入，避免连续失败计数被加两次
+let isRetryingDirectPlay = false
+const retryDirectPlayUrlOnce = async () => {
+  if (isRetryingDirectPlay) return false
+  const song = activeSong.value
+  const directUrl = getDirectPlayUrl(song)
+  if (!song?.id || !directUrl || (isBilibiliSong(song) && song.audioSource !== 'storage')) return false
+  if (song.musicPlatform && song.musicId && song.audioSource !== 'storage') return false
+  const songKey = getPreviewSongKey(song)
+  const element = audioPlayer.value
+  if (!songKey || !element || retriedDirectPlayKeys.has(songKey)) return false
+  retriedDirectPlayKeys.add(songKey)
+  isRetryingDirectPlay = true
+  control.hasError.value = false
+  const isCurrent = () => activeSong.value === song
+  try {
+    if (song.audioSource === 'storage') {
+      const { resolveStoragePlayback } = await import('~/utils/storage-playback')
+      const url = await resolveStoragePlayback(song, true)
+      if (!isCurrent()) return false
+      const position = element.currentTime
+      song.musicUrl = url
+      if (!await control.loadSong(song)) return false
+      if (!isCurrent()) return false
+      element.currentTime = Math.min(position, Math.max(0, element.duration - 0.1))
+      await element.play()
+      return true
+    }
+    element.load()
+    await element.play()
+    return true
+  } catch {
+    return false
+  } finally {
+    isRetryingDirectPlay = false
+  }
+}
+
+const handleError = async (error, options = { skipSourceSwitch: false }) => {
+  clearStallWatch()
+  // 直链重载过程中产生的错误由重试流程自行处理，避免重复计数与重复兜底
+  if (isRetryingDirectPlay) return
   // 忽略主动清空 src 或关闭播放器导致的错误
   const audioEl = audioPlayer.value
   if (
@@ -1186,10 +1272,13 @@ const handleError = async (error) => {
     markPlaybackUrlInvalid(failedSrc)
   }
 
-  const switchedSource = await trySwitchPlaybackSource()
-  if (switchedSource) {
-    return
+  if (!options.skipSourceSwitch) {
+    const switchedSource = await trySwitchPlaybackSource()
+    if (switchedSource) return
   }
+
+  // 自定义直链歌曲无平台音源可换，失败后先重载直链一次
+  if (await retryDirectPlayUrlOnce()) return
 
   // 连续失败保护：对任意平台的歌曲在列表播放模式下都计入连续失败计数
   if (props.isPlaylistMode && control.playMode.value !== 'off') {
@@ -1285,6 +1374,7 @@ const handleError = async (error) => {
 }
 
 const handleEnded = () => {
+  clearStallWatch()
   if (audioPlayer.value) {
     void tryScrobbleNeteaseSong(
       audioPlayer.value.duration || control.currentTime.value,
@@ -1310,10 +1400,18 @@ const handleEnded = () => {
 
 const handleLoadStart = () => {
   control.onLoadStart()
+  clearStallWatch()
+  armStallWatch()
 }
 
 const handleCanPlay = () => {
+  clearStallWatch()
   control.onCanPlay()
+}
+
+// 首次缓冲不足时开始计时，重复事件不推迟超时。
+const handleNetworkStall = () => {
+  armStallWatch()
 }
 
 // UI 事件处理器
@@ -1409,12 +1507,21 @@ const handleSeekToPosition = (event) => {
 }
 
 // 获取当前歌曲平台的音质文本
+const reportedQuality = computed(() => control.isLoadingTrack.value ? undefined
+  : getCachedMusicUrlQuality(props.song?.musicUrl || audioPlayer.value?.currentSrc || audioPlayer.value?.src))
+// 返回音质仅在接口 level 可识别时覆盖显示；未知音质（含未登录走解锁链路）沿用请求音质
+const actualQualityLabel = computed(() =>
+  ['netease', 'netease-podcast'].includes(props.song?.musicPlatform)
+    ? getNeteaseQualityLabel(reportedQuality.value) : null)
+// 音质是平台概念：存储来源或没有平台的歌曲不提供音质入口
+const showQualityControl = computed(() => Boolean(props.song?.musicPlatform) && props.song?.audioSource !== 'storage')
+
 const currentQualityText = computed(() => {
   if (!props.song || !props.song.musicPlatform) return '音质'
 
   const platform = props.song.musicPlatform
   const quality = getQuality(platform)
-  const label = getQualityLabel(platform, quality)
+  const label = actualQualityLabel.value || getQualityLabel(platform, quality)
 
   // 简化显示文本
   return label.replace(/音质|音乐/, '').trim() || '音质'
@@ -1429,6 +1536,10 @@ const currentPlatformOptions = computed(() => {
 // 检查是否是当前音质
 const isCurrentQuality = (qualityValue) => {
   if (!props.song || !props.song.musicPlatform) return false
+  if (actualQualityLabel.value) {
+    const matched = currentPlatformOptions.value.find(option => option.level === reportedQuality.value)?.value
+    if (matched !== undefined) return matched === qualityValue
+  }
   return getQuality(props.song.musicPlatform) === qualityValue
 }
 
@@ -1448,8 +1559,14 @@ const rightTimeText = computed(() => {
 
 // 切换音质设置显示
 const toggleQualitySettings = () => {
+  if (!showQualityControl.value) return
   showQualitySettings.value = !showQualitySettings.value
 }
+
+// 歌曲切到无音质可选项时收起已展开的菜单
+watch(showQualityControl, (available) => {
+  if (!available) showQualitySettings.value = false
+})
 
 // 播放模式计算属性
 const playModeIcon = computed(() => {
@@ -1486,6 +1603,7 @@ const cyclePlayMode = () => {
       window.$showNotification(audioPlayerLocale.value.loopOneEnabled, 'info')
   } else if (current === 'loopOne') {
     control.setPlayMode('off')
+    if (sync.globalAudioPlayer.scheduleWaiting.value) sync.globalAudioPlayer.pauseSong()
     if (window.$showNotification)
       window.$showNotification(audioPlayerLocale.value.singleEnabled, 'info')
   } else {
@@ -1655,13 +1773,14 @@ watch(
     coverError.value = false
 
     // 避免双向触发 - 仅当是同一首歌时才跳过（防止playNext时block加载新歌）
-    if (isSyncingFromGlobal.value && oldSong && String(newSong.id) === String(oldSong.id)) return
+    if (isSyncingFromGlobal.value && oldSong && String(newSong.id) === String(oldSong.id) &&
+      newSong.schedulePlaybackKey === oldSong.schedulePlaybackKey) return
 
     // 确保组件已经挂载
     if (!isMounted.value) return
 
     // 如果是新歌曲，加载并播放
-    if (!oldSong || newSong.id !== oldSong.id) {
+    if (!oldSong || newSong.id !== oldSong.id || newSong.schedulePlaybackKey !== oldSong.schedulePlaybackKey) {
       const loadSuccess = await control.loadSong(newSong)
       if (loadSuccess) {
         sync.setGlobalPlaylist(newSong, props.playlist)
@@ -1995,6 +2114,7 @@ onMounted(async () => {
       },
       onPause: () => {
         isSyncingFromGlobal.value = true
+        sync.globalAudioPlayer.pauseSong()
         if (control.audioPlayer.value) {
           control.pause()
         }
@@ -2048,7 +2168,7 @@ onMounted(async () => {
         }
       },
       onPause: () => {
-        if (control.isPlaying.value) {
+        if (control.isPlaying.value || sync.globalAudioPlayer.scheduleWaiting.value) {
           handleTogglePlay()
         }
       },
@@ -2132,7 +2252,7 @@ onMounted(async () => {
     setTimeout(async () => {
       if (audioPlayer.value && !control.audioPlayer.value) {
         control.setAudioPlayerRef(audioPlayer.value)
-        control.setProgressBarRef(progressBarEl.value)
+        control.setProgressBarRef(progressBar.value)
       }
     }, 1000)
 
@@ -2141,7 +2261,7 @@ onMounted(async () => {
 
   // 设置音频播放器和进度条引用
   control.setAudioPlayerRef(audioPlayer.value)
-  control.setProgressBarRef(progressBarEl.value)
+  control.setProgressBarRef(progressBar.value)
 
   // 验证引用是否正确设置
   if (!control.audioPlayer.value) {
@@ -2209,6 +2329,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   invalidateSourceRecovery()
+  clearStallWatch()
   // 清理音频播放器
   control.cleanup()
 

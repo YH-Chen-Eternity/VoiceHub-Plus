@@ -23,9 +23,6 @@ import { isSafePublicUrl } from '~~/server/utils/publicUrl'
 
 export default defineEventHandler(async (event) => {
   const user = event.context.user
-  if (!user || !['ADMIN', 'SUPER_ADMIN'].includes(user.role)) {
-    throw createApiError(403, 'COMMON_INSUFFICIENT_PERMISSION', '权限不足')
-  }
 
   const body = await readBody(event)
   const type = body?.type === 'IMAGE' ? 'IMAGE' : 'TEXT'

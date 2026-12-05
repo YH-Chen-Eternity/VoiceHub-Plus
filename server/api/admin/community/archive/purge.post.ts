@@ -3,7 +3,7 @@ import { requireCommunityAdmin } from '~~/server/utils/community'
 import { purgeArchivedCommunityContent } from '~~/server/utils/communityArchive'
 import { normalizeArchivePurgeRequest } from '~~/server/utils/communityArchivePurge'
 import { createApiError } from '~~/server/utils/apiError'
-import { writeAdminAudit } from '~~/server/utils/adminAudit'
+import { recordAdminAudit } from '~~/server/utils/admin-audit'
 
 /**
  * 管理后台「社区归档记录」彻底删除（物理删除，不可恢复）。
@@ -35,10 +35,10 @@ export default defineEventHandler(async (event) => {
 
   // 管理后台变更由 zz-admin-guard 中间件统一兜底记录，
   // 这里额外写一条带动作、范围与结果数量的记录，便于审计检索「彻底删除归档」
-  await writeAdminAudit(event, {
-    action: 'COMMUNITY_ARCHIVE_PURGE',
-    target: `社区归档${label}`,
-    detail: `彻底删除归档${label}：${mode}；实际删除 ${deleted} 条，剩余 ${result.remaining} 条`
+  await recordAdminAudit(event, 'COMMUNITY_ARCHIVE_PURGE', {
+    targetType: 'archive',
+    targetId: `社区归档${label}`,
+    summary: `彻底删除归档${label}：${mode}；实际删除 ${deleted} 条，剩余 ${result.remaining} 条`
   })
 
   return { success: true, ...result }

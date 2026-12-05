@@ -34,10 +34,12 @@ backups/
 .vscode
 .trae
 .qoder
+.qoder-credits
 .codebuddy
 .figma
 .codex
 .agents
+package-lock.json
 scripts/package-lock.json
 
 # Nix build output
@@ -74,7 +76,9 @@ credentials.json
 *.sql.gz
 *.tar.gz
 *.zip
-backup/
+# 仅忽略部署侧运行时备份目录；不能裸写 backup/，否则会误伤 server/api/admin/backup/ 接口目录
+/backup/
+/deploy/**/backup/
 
 # Tencent Cloud EdgeOne
 .edgeone/*

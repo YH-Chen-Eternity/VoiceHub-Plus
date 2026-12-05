@@ -3,17 +3,9 @@ import { db } from '~/drizzle/db'
 import { songBlacklists } from '~/drizzle/schema'
 import { eq } from 'drizzle-orm'
 import { invalidateSongBlacklistCache } from '~~/server/utils/songBlacklistMatch'
+import { recordAdminAudit } from '~~/server/utils/admin-audit'
 
 export default defineEventHandler(async (event) => {
-  // 检查认证和权限
-  const user = event.context.user
-  if (!user || !['ADMIN', 'SUPER_ADMIN'].includes(user.role)) {
-    throw createError({
-      statusCode: 403,
-      message: '需要管理员权限'
-    })
-  }
-
   const id = parseInt(getRouterParam(event, 'id') || '')
   if (!id) {
     throw createError({
@@ -57,6 +49,17 @@ export default defineEventHandler(async (event) => {
 
     // 后台配置已变更：立即使黑名单缓存失效（含启停切换）
     invalidateSongBlacklistCache()
+
+    await recordAdminAudit(event, 'blacklist.update', {
+      targetType: 'blacklist',
+      targetId: id,
+      summary: {
+        type: existingItemResult[0]?.type,
+        value: existingItemResult[0]?.value,
+        isActive: typeof isActive === 'boolean' ? isActive : undefined,
+        reasonUpdated: reason !== undefined
+      }
+    })
 
     return {
       success: true,

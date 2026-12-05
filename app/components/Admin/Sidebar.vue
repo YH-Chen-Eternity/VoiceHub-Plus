@@ -42,7 +42,7 @@ Modified by YH-Chen on 2026-10-17
             <!-- 菜单项列表 -->
             <template v-for="item in group.items" :key="item.id">
               <button
-                v-if="permissions.canAccessPage(item.permissionId || item.id)"
+                v-if="canShowItem(item)"
                 :class="[
                   'w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-[13px] font-bold transition-all group border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-10 focus-visible:ring-inset',
                   activeTab === item.id
@@ -123,6 +123,7 @@ Modified by YH-Chen on 2026-10-17
 import {
   LayoutDashboard,
   CalendarDays,
+  Radio,
   Printer,
   Music2,
   BarChart3,
@@ -137,6 +138,7 @@ import {
   Ban,
   ListMusic,
   Globe,
+  HardDrive,
   Database,
   Lock,
   Ticket,
@@ -155,7 +157,9 @@ import {
   Flag,
   ShieldCheck,
   Send,
-  Gauge
+  Gauge,
+  ScrollText,
+  FileText
 } from '@lucide/vue'
 import { useLocale } from '~/utils/locale'
 
@@ -197,49 +201,94 @@ const menuGroups = computed(() => [
       { icon: CalendarDays, label: locale.value.menu?.schedule || '排班管理', id: 'schedule' },
       { icon: Printer, label: locale.value.menu?.print || '打印管理', id: 'print' },
       { icon: Music2, label: locale.value.menu?.songs || '点歌管理', id: 'songs' },
-      { icon: Megaphone, label: locale.value.menu?.announcement || '公告栏编辑', id: 'announcement' },
+      {
+        icon: Megaphone,
+        label: locale.value.menu?.announcement || '公告栏编辑',
+        id: 'announcement',
+        permissionCode: 'system-settings:write'
+      },
       {
         icon: BarChart3,
         label: locale.value.menu?.dataAnalysis || '数据分析',
         id: 'data-analysis',
         permissionId: 'data-analysis'
-      }
+      },
+      { icon: Radio, label: locale.value.menu?.playback || '播放控制', id: 'playback' }
     ]
   },
   {
     section: locale.value.sections?.review || '审核',
     items: [
-      { icon: ClipboardCheck, label: locale.value.menu?.reviewNotes || '公开备注审核', id: 'review-notes' },
-      { icon: UserCheck, label: locale.value.menu?.reviewUsers || '用户审核', id: 'review-users' },
+      {
+        icon: ClipboardCheck,
+        label: locale.value.menu?.reviewNotes || '公开备注审核',
+        id: 'review-notes',
+        permissionCode: 'songs:review'
+      },
+      {
+        icon: UserCheck,
+        label: locale.value.menu?.reviewUsers || '用户审核',
+        id: 'review-users',
+        permissionCode: 'users:approve'
+      },
       {
         icon: MessageSquare,
         label: locale.value.menu?.communityReview || '社区帖子审核',
-        id: 'community-review'
+        id: 'community-review',
+        permissionCode: 'priv:admin-console'
       },
       {
         icon: MessagesSquare,
         label: locale.value.menu?.communityCommentReview || '社区评论审核',
-        id: 'community-comment-review'
+        id: 'community-comment-review',
+        permissionCode: 'priv:admin-console'
       }
     ]
   },
   {
     section: locale.value.sections?.community || '回声社区',
     items: [
-      { icon: LayoutGrid, label: locale.value.menu?.communityBoards || '社区板块', id: 'community-boards' },
-      { icon: Award, label: locale.value.menu?.communityTitles || '社区称号', id: 'community-titles' },
-      { icon: Users, label: locale.value.menu?.communityUsers || '社区用户', id: 'community-users' },
-      { icon: Archive, label: locale.value.menu?.communityArchive || '社区归档记录', id: 'community-archive' },
-      { icon: Flag, label: locale.value.menu?.communityReports || '举报与申诉', id: 'community-reports' },
+      {
+        icon: LayoutGrid,
+        label: locale.value.menu?.communityBoards || '社区板块',
+        id: 'community-boards',
+        permissionCode: 'priv:admin-console'
+      },
+      {
+        icon: Award,
+        label: locale.value.menu?.communityTitles || '社区称号',
+        id: 'community-titles',
+        permissionCode: 'priv:admin-console'
+      },
+      {
+        icon: Users,
+        label: locale.value.menu?.communityUsers || '社区用户',
+        id: 'community-users',
+        permissionCode: 'priv:admin-console'
+      },
+      {
+        icon: Archive,
+        label: locale.value.menu?.communityArchive || '社区归档记录',
+        id: 'community-archive',
+        permissionCode: 'priv:admin-console'
+      },
+      {
+        icon: Flag,
+        label: locale.value.menu?.communityReports || '举报与申诉',
+        id: 'community-reports',
+        permissionCode: 'priv:admin-console'
+      },
       {
         icon: BarChart3,
         label: locale.value.menu?.communityOverview || '社区数据看板',
-        id: 'community-overview'
+        id: 'community-overview',
+        permissionCode: 'priv:admin-console'
       },
       {
         icon: Settings,
         label: locale.value.menu?.communitySettings || '社区配置',
-        id: 'community-settings'
+        id: 'community-settings',
+        permissionCode: 'priv:admin-console'
       }
     ]
   },
@@ -266,13 +315,16 @@ const menuGroups = computed(() => [
       { icon: Ticket, label: locale.value.menu?.cardCodes || '卡密管理', id: 'card-codes' },
       { icon: ListMusic, label: locale.value.menu?.musicSource || '音源控制', id: 'music-source' },
       { icon: Globe, label: locale.value.menu?.siteConfig || '站点配置', id: 'site-config' },
+      { icon: HardDrive, label: locale.value.menu?.storage || '存储配置', id: 'storage' },
       { icon: Database, label: locale.value.menu?.database || '数据库', id: 'database' },
       { icon: Activity, label: locale.value.menu?.systemBoard || '系统看板', id: 'system-board' },
-      { icon: ShieldAlert, label: locale.value.menu?.attackLogs || '攻击日志', id: 'attack-logs' },
-      { icon: ShieldCheck, label: locale.value.menu?.edgeProtection || '边缘防护', id: 'edge-protection' },
-      { icon: Send, label: locale.value.menu?.opsNotification || '运维通知', id: 'ops-notification' },
-      { icon: Gauge, label: locale.value.menu?.opsBoard || '运维看板', id: 'ops-board' },
-      { icon: Settings, label: locale.value.menu?.rolePermissions || '角色权限', id: 'role-permissions' }
+      { icon: ShieldAlert, label: locale.value.menu?.attackLogs || '攻击日志', id: 'attack-logs', permissionCode: 'priv:audit' },
+      { icon: ShieldCheck, label: locale.value.menu?.edgeProtection || '边缘防护', id: 'edge-protection', permissionCode: 'priv:admin-console' },
+      { icon: Send, label: locale.value.menu?.opsNotification || '运维通知', id: 'ops-notification', permissionCode: 'notifications:write' },
+      { icon: Gauge, label: locale.value.menu?.opsBoard || '运维看板', id: 'ops-board', permissionCode: 'system-board:read' },
+      { icon: ScrollText, label: locale.value.menu?.auditLog || '日志审计', id: 'audit-log' },
+      { icon: FileText, label: locale.value.menu?.logs || '日志管理', id: 'logs' },
+      { icon: ShieldCheck, label: locale.value.menu?.permissions || '权限矩阵', id: 'permissions' }
     ]
   },
   {
@@ -282,12 +334,24 @@ const menuGroups = computed(() => [
 ])
 
 /**
+ * 判断某个菜单项是否展示
+ * Plus 独有的后台页面未登记在上游页面权限目录中，故按权限码判定（permissionCode）；
+ * 其余菜单项沿用上游的页面权限判定。
+ * @param {Object} item 菜单项对象
+ */
+const canShowItem = (item) => {
+  if (!props.permissions) return true
+  if (item.permissionCode) return props.permissions.can(item.permissionCode)
+  return props.permissions.canAccessPage(item.permissionId || item.id)
+}
+
+/**
  * 判断是否应该显示该菜单组
  * @param {Object} group 菜单组对象
  */
 const shouldShowGroup = (group) => {
   if (!props.permissions) return true
-  return group.items.some((item) => props.permissions.canAccessPage(item.permissionId || item.id))
+  return group.items.some(canShowItem)
 }
 
 /**

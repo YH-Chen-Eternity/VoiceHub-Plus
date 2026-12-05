@@ -1,24 +1,13 @@
-/* Modified by YH-Chen-Eternity on 2026-10-23 */
-
 import { createError, defineEventHandler, getQuery } from 'h3'
 import { db } from '~/drizzle/db'
 import { users } from '~/drizzle/schema'
 import { asc, desc, count, sql } from 'drizzle-orm'
 import { resolveAvatarSource } from '~~/server/utils/user-avatar'
+import { maskIdentitiesSecrets } from '~~/server/utils/identity-secrets'
 import { buildUserFilterConditions } from '~~/server/utils/user-filter'
 
 export default defineEventHandler(async (event) => {
   try {
-    // 检查用户是否为管理员
-    const user = event.context.user
-
-    if (!user || !['ADMIN', 'SUPER_ADMIN'].includes(user.role)) {
-      throw createError({
-        statusCode: 403,
-        message: '只有系统管理员可以访问用户列表'
-      })
-    }
-
     const query = getQuery(event)
     const { grade, class: className, search, page = '1', limit = '50', role, status, sortBy = 'id', sortOrder = 'asc' } = query
 
@@ -101,10 +90,8 @@ export default defineEventHandler(async (event) => {
       const avatarSource = resolveAvatarSource(user, user.identities || [])
       return {
         ...user,
-        // TOTP 的 providerUserId 实为 2FA 密钥，管理员列表也不应下发
-        identities: (user.identities || []).map((identity: any) =>
-          identity.provider === 'totp' ? { ...identity, providerUserId: '' } : identity
-        ),
+        // 头像解析完成后清除 TOTP 共享密钥
+        identities: maskIdentitiesSecrets(user.identities),
         avatar: avatarSource?.url ?? null
       }
     })

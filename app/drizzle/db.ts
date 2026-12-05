@@ -95,8 +95,7 @@ const getDatabaseConfig = () => {
   }
 };
 
-// postgres 类型声明未覆盖 connection 中的 statement_timeout 字符串形式，运行时按启动参数原样透传
-const client = postgres(connectionString, getDatabaseConfig() as any);
+const client = postgres(connectionString, getDatabaseConfig());
 
 // 创建Drizzle数据库实例
 export const db = drizzle(client, { schema });
@@ -116,15 +115,19 @@ export async function testConnection() {
     await client`SELECT 1`;
     console.log('✅ Database connection successful');
     return true;
-  } catch (error: any) {
+  } catch (error) {
     console.error('❌ Database connection failed:', error);
     return false;
   }
 }
 
+// postgres.js 的 Sql 上不暴露任何状态属性（client.ended 恒为 undefined），
+// end() 之后实例会永久拒绝新查询（CONNECTION_ENDED），只能用本地标记跟踪
+let clientEnded = false;
+
 // 获取数据库连接状态
 export function getConnectionStatus() {
-  const isConnected = !(client as any).ended;
+  const isConnected = !clientEnded;
 
   return {
     isConnected,
@@ -136,66 +139,21 @@ export function getConnectionStatus() {
   };
 }
 
-// 连接管理 - 根据数据库类型自适应
-let idleTimer: NodeJS.Timeout | null = null;
-// Neon 数据库使用更短的空闲时间以支持自动启停，普通 PostgreSQL 使用更长的空闲时间
-const IDLE_TIMEOUT = isNeonDatabase ? 5 * 60 * 1000 : 10 * 60 * 1000; // Neon: 5分钟，PostgreSQL: 10分钟
-
-// 重置空闲计时器
-function resetIdleTimer() {
-  if (idleTimer) {
-    clearTimeout(idleTimer);
-  }
-  
-  // 只在生产环境启用自动断开
-  if (process.env.NODE_ENV === 'production') {
-    idleTimer = setTimeout(async () => {
-      try {
-        if (!(client as any).ended) {
-          const dbType = isNeonDatabase ? 'Neon' : 'PostgreSQL';
-          console.log(`🔄 Auto-closing idle ${dbType} database connections${isNeonDatabase ? ' for Serverless optimization' : ''}`);
-          await client.end({ timeout: isNeonDatabase ? 5 : 10 });
-        }
-      } catch (error: any) {
-        console.error('❌ Error during auto-close:', error);
-      }
-    }, IDLE_TIMEOUT);
-  }
-}
-
-// 包装数据库操作以支持自动启停
-export function withAutoReconnect<T extends any[], R>(
-  operation: (...args: T) => Promise<R>
-) {
-  return async (...args: T): Promise<R> => {
-    resetIdleTimer();
-    
-    try {
-      return await operation(...args);
-    } catch (error: any) {
-      // 如果连接已关闭，记录信息
-      if (error?.code === 'CONNECTION_ENDED' || (client as any).ended) {
-        const dbType = isNeonDatabase ? 'Neon' : 'PostgreSQL';
-        console.log(`🔄 ${dbType} database connection ended${isNeonDatabase ? ', Neon will auto-reconnect on next query' : ', will reconnect on next query'}`);
-      }
-      throw error;
-    }
-  };
+// 关闭连接并同步本地状态标记
+async function endClient(timeout: number) {
+  if (clientEnded) return;
+  clientEnded = true;
+  await client.end({ timeout });
 }
 
 // 优雅关闭数据库连接
 export async function closeConnection() {
   try {
-    if (idleTimer) {
-      clearTimeout(idleTimer);
-      idleTimer = null;
-    }
-    
-    if (!(client as any).ended) {
-      await client.end({ timeout: 10 });
+    if (!clientEnded) {
+      await endClient(10);
       console.log('✅ Database connection closed gracefully');
     }
-  } catch (error: any) {
+  } catch (error) {
     console.error('❌ Error closing database connection:', error);
   }
 }

@@ -9,7 +9,7 @@ import {
 } from '~/drizzle/schema'
 import { assertCommunityBoardAccess, requireCommunityReviewer } from '~~/server/utils/community'
 import { createApiError } from '~~/server/utils/apiError'
-import { writeAdminAudit } from '~~/server/utils/adminAudit'
+import { recordAdminAudit } from '~~/server/utils/admin-audit'
 import { getServerDate } from '~~/server/utils/serverTime'
 import type { CommunityAppealAction } from '~~/server/utils/communityRelations'
 import {
@@ -165,10 +165,10 @@ export default defineEventHandler(async (event) => {
     }
   ])
 
-  await writeAdminAudit(event, {
-    action: `COMMUNITY_APPEAL_${action}`,
-    target: `社区申诉 #${appealId}`,
-    detail: `申诉人：用户 #${appeal.userId}；目标：${appeal.targetType} #${targetId}；处理：${
+  await recordAdminAudit(event, `COMMUNITY_APPEAL_${action}`, {
+    targetType: 'appeal',
+    targetId: `社区申诉 #${appealId}`,
+    summary: `申诉人：用户 #${appeal.userId}；目标：${appeal.targetType} #${targetId}；处理：${
       ACTION_LABELS[action] || action
     }${restored ? '（已恢复）' : ''}${noteText ? `；备注：${noteText}` : ''}`
   })

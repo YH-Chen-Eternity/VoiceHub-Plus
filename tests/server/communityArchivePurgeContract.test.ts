@@ -21,8 +21,8 @@ test('端点：仅管理员可调用，且先做请求归一化再删除', () =>
 
 test('端点：写带动作、范围与结果数量的审计记录', () => {
   const src = endpoint()
-  assert.match(src, /writeAdminAudit\(event, \{/)
-  assert.match(src, /action: 'COMMUNITY_ARCHIVE_PURGE'/)
+  assert.match(src, /recordAdminAudit\(event,/)
+  assert.match(src, /recordAdminAudit\(event, 'COMMUNITY_ARCHIVE_PURGE'/)
   assert.match(src, /result\.posts/)
   assert.match(src, /result\.remaining/)
 })

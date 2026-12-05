@@ -5,7 +5,7 @@ import { db } from '~/drizzle/db'
 import { communityPosts, users } from '~/drizzle/schema'
 import { requireCommunityAdmin } from '~~/server/utils/community'
 import { createApiError } from '~~/server/utils/apiError'
-import { writeAdminAudit } from '~~/server/utils/adminAudit'
+import { recordAdminAudit } from '~~/server/utils/admin-audit'
 
 /** 管理员置顶/取消置顶帖子：POST /api/admin/community/posts/:id/pin，body { pinned: boolean } */
 export default defineEventHandler(async (event) => {
@@ -40,12 +40,12 @@ export default defineEventHandler(async (event) => {
   const authorLabel = meta?.authorName || meta?.authorUsername || ''
   const contentSnippet = meta?.content ? meta.content.replace(/\s+/g, ' ').slice(0, 20) : ''
 
-  await writeAdminAudit(event, {
-    action: pinned ? 'COMMUNITY_POST_PIN' : 'COMMUNITY_POST_UNPIN',
-    target: `帖子 #${postId}${authorLabel ? `（作者 ${authorLabel}）` : ''}${
+  await recordAdminAudit(event, pinned ? 'COMMUNITY_POST_PIN' : 'COMMUNITY_POST_UNPIN', {
+    targetType: 'post',
+    targetId: `帖子 #${postId}${authorLabel ? `（作者 ${authorLabel}）` : ''}${
       contentSnippet ? `「${contentSnippet}」` : ''
     }`,
-    detail: `结果：${pinned ? '置顶' : '取消置顶'}`
+    summary: `结果：${pinned ? '置顶' : '取消置顶'}`
   })
 
   return { success: true, pinned: updated.pinned }

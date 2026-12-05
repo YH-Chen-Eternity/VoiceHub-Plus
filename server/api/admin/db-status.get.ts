@@ -3,7 +3,7 @@ import { db } from '~/drizzle/db'
 import { users } from '~/drizzle/schema'
 import { count, sql } from 'drizzle-orm'
 
-export default defineEventHandler(async (event) => {
+export default defineEventHandler(async () => {
   try {
     const status = {
       connected: false,
@@ -13,7 +13,7 @@ export default defineEventHandler(async (event) => {
         vote: false,
         schedule: false,
         notification: false
-      } as Record<string, boolean>,
+      },
       userCount: 0
     }
 
@@ -21,13 +21,13 @@ export default defineEventHandler(async (event) => {
     try {
       await db.execute(sql`SELECT 1`)
       status.connected = true
-    } catch (error: any) {
+    } catch (error) {
       console.error('数据库连接失败:', error)
       return { success: false, status, error: '数据库连接失败' }
     }
 
     // 检查各个表是否存在
-    const tables = ['user', 'song', 'vote', 'schedule', 'notification']
+    const tables = ['user', 'song', 'vote', 'schedule', 'notification'] as const
 
     for (const tableName of tables) {
       try {
@@ -38,8 +38,8 @@ export default defineEventHandler(async (event) => {
             AND table_name = ${tableName}
           )
         `)
-        status.tables[tableName] = Boolean((result as any[])[0]?.exists)
-      } catch (error: any) {
+        status.tables[tableName] = Boolean(result[0]?.exists)
+      } catch (error) {
         console.error(`检查表 ${tableName} 失败:`, error)
         status.tables[tableName] = false
       }
@@ -50,7 +50,7 @@ export default defineEventHandler(async (event) => {
       try {
         const userCountResult = await db.select({ count: count() }).from(users)
         status.userCount = userCountResult[0]?.count || 0
-      } catch (error: any) {
+      } catch (error) {
         console.error('获取用户数量失败:', error)
       }
     }
@@ -59,11 +59,11 @@ export default defineEventHandler(async (event) => {
       success: true,
       status
     }
-  } catch (error: any) {
+  } catch (error) {
     console.error('检查数据库状态失败:', error)
     throw createError({
       statusCode: 500,
-      message: '检查数据库状态失败：' + error.message
+      message: '检查数据库状态失败：' + (error instanceof Error ? error.message : String(error))
     })
   }
 })

@@ -12,16 +12,16 @@ import {
 const read = (relative: string) => readFileSync(join(import.meta.dirname, relative), 'utf8')
 
 test('识别并剔除超管专属字段，普通配置原样保留', () => {
-  const payload = { siteTitle: '校园广播', smtpPassword: 'secret', allowRegister: false }
+  const payload = { enablePlayTimeSelection: true, smtpPassword: 'secret', allowRegister: false }
   assert.deepEqual(findSuperAdminOnlySettingFields(payload), ['smtpPassword', 'allowRegister'])
-  assert.deepEqual(stripSuperAdminOnlySettingFields(payload), { siteTitle: '校园广播' })
+  assert.deepEqual(stripSuperAdminOnlySettingFields(payload), { enablePlayTimeSelection: true })
   assert.deepEqual(findSuperAdminOnlySettingFields(null), [])
 })
 
 test('写入接口拒绝普通管理员提交超管字段，读取接口对普通管理员裁剪', () => {
   const post = read('../../server/api/admin/system-settings/index.post.ts')
   assert.match(post, /findSuperAdminOnlySettingFields\(body\)/, '写入前应检查超管专属字段')
-  assert.match(post, /statusCode: 403/, '命中超管字段应返回 403')
+  assert.match(post, /statusCode: 403|createApiError\(403/, '命中超管字段应返回 403')
 
   const get = read('../../server/api/admin/system-settings/index.ts')
   assert.match(get, /stripSuperAdminOnlySettingFields\(masked\)/, '普通管理员响应应裁剪超管字段')

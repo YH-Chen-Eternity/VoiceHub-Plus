@@ -12,7 +12,7 @@ import { createApiError } from '~~/server/utils/apiError'
 import { banRewriterIp } from '~~/server/utils/rewriterBans'
 import { isPrivateIp } from '~~/server/utils/ip-geo'
 import { getClientIP } from '~~/server/utils/ip-utils'
-import { writeAdminAudit } from '~~/server/utils/adminAudit'
+import { recordAdminAudit } from '~~/server/utils/admin-audit'
 
 const bodySchema = z.object({
   ip: z.string().trim().min(1).max(45),
@@ -44,7 +44,7 @@ export default defineEventHandler(async (event) => {
 
   const detail = parsed.data.detail || `manual ban by ${admin.username || admin.id}`
   await banRewriterIp(ip, detail)
-  await writeAdminAudit(event, { action: 'EDGE_BAN_IP', target: ip, detail })
+  await recordAdminAudit(event, 'EDGE_BAN_IP', { targetType: 'ip', targetId: ip, summary: detail })
 
   return { success: true, ip }
 })

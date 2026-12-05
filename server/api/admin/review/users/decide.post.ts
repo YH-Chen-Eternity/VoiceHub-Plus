@@ -28,9 +28,6 @@ import { SmtpService } from '~~/server/services/smtpService'
 // 注：真实姓名修改功能已于 2026-10-23 下线（用户自助改名仅保留登录用户名，即时生效无需审核）。
 export default defineEventHandler(async (event) => {
   const operator = event.context.user
-  if (!operator || !['ADMIN', 'SUPER_ADMIN'].includes(operator.role)) {
-    throw createApiError(403, 'COMMON_INSUFFICIENT_PERMISSION', '权限不足')
-  }
 
   const body = await readBody(event)
   const kind = String(body?.kind || '')

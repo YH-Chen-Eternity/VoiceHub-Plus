@@ -1,7 +1,6 @@
-/* Modified by YH-Chen-Eternity on 2026-10-23 */
-
-// Modified by YH-Chen on 2026-10-17
 import { navigateTo, useState } from '#app'
+import { computed } from 'vue'
+import { canAccessAdminConsole } from '~/utils/admin-permissions'
 import type { User } from '~~/types'
 import { useUserFilters } from '~/composables/useUserFilters'
 import { useServerErrors } from '~/composables/useLocaleText'
@@ -25,7 +24,7 @@ export const useAuth = () => {
   const user = useState<User | null>('user', () => null)
   const token = useState<string | null>('token', () => null)
   const isAuthenticated = useState<boolean>('isAuthenticated', () => false)
-  const isAdmin = useState<boolean>('isAdmin', () => false)
+  const isAdmin = computed(() => canAccessAdminConsole(user.value?.perms ?? []))
   const loading = useState<boolean>('loading', () => false)
   const { localize: localizeServerError } = useServerErrors()
   const lastAuthVerifiedAt = useState<number>('lastAuthVerifiedAt', () => 0)
@@ -34,7 +33,6 @@ export const useAuth = () => {
     user.value = null
     token.value = null
     isAuthenticated.value = false
-    isAdmin.value = false
     lastAuthVerifiedAt.value = 0
   }
 
@@ -42,7 +40,6 @@ export const useAuth = () => {
     token.value = 'cookie-based'
     user.value = loggedInUser
     isAuthenticated.value = true
-    isAdmin.value = ['ADMIN', 'SUPER_ADMIN', 'SONG_ADMIN'].includes(loggedInUser.role)
     lastAuthVerifiedAt.value = Date.now()
   }
 
@@ -134,23 +131,12 @@ export const useAuth = () => {
   }
 
   const refreshUser = async () => {
-    // 未登录（401/403）属于正常场景：静默清理并返回 null，避免控制台报错噪音；
-    // 其它错误（网络抖动、5xx 等）保留登录态并原样上抛，由调用方决定如何处理
-    try {
-      const data = await $fetch<{ user: User }>('/api/auth/verify')
-      if (data?.user) {
-        setAuthState(data.user)
-        return data.user
-      }
-      return null
-    } catch (error: any) {
-      const status = error?.status ?? error?.statusCode ?? error?.response?.status
-      if (status === 401 || status === 403) {
-        clearAuthState()
-        return null
-      }
-      throw error
+    const data = await $fetch<{ user: User }>('/api/auth/verify')
+    if (data?.user) {
+      setAuthState(data.user)
+      return data.user
     }
+    return null
   }
 
   const syncPasswordChangeState = async (
@@ -167,17 +153,17 @@ export const useAuth = () => {
 
     try {
       await refreshUser()
-    } catch (error: any) {
+    } catch (error) {
       console.warn(refreshFailureMessage, error)
     }
   }
 
-  const changePassword = async (currentPassword: string, newPassword: string, turnstileToken = '') => {
+  const changePassword = async (currentPassword: string, newPassword: string) => {
     loading.value = true
     try {
       const response = await $fetch<PasswordChangeResponse>('/api/auth/change-password', {
         method: 'POST',
-        body: { currentPassword, newPassword, turnstileToken }
+        body: { currentPassword, newPassword }
       })
       await syncPasswordChangeState(response, '密码修改成功，但刷新用户状态失败:')
     } catch (error: any) {
@@ -203,7 +189,7 @@ export const useAuth = () => {
   const logout = async (redirect = true) => {
     try {
       await $fetch('/api/auth/logout', { method: 'POST' })
-    } catch (error: any) {
+    } catch (error) {
       // 忽略登出错误
     }
 
@@ -213,7 +199,7 @@ export const useAuth = () => {
     try {
       const { resetUserFilters } = useUserFilters()
       resetUserFilters()
-    } catch (e: any) {
+    } catch (e) {
       // ignore
     }
 

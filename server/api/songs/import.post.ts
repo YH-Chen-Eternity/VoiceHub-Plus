@@ -1,3 +1,4 @@
+import { hasAdminPermission } from '~~/app/utils/admin-permissions'
 import { defineEventHandler, createError, readBody } from 'h3'
 import { db } from '~/drizzle/db'
 import { songs, semesters, songBlacklists } from '~/drizzle/schema'
@@ -123,7 +124,9 @@ export default defineEventHandler(async (event) => {
       semester: currentSemesterName,
       preferredPlayTimeId: null, // 重置偏好时间
       cover: song.cover,
+      // 导入来源是外部歌曲清单，storageKey 指向的对象不受本部署控制，统一丢弃
       playUrl: song.playUrl,
+      storageKey: null,
       musicPlatform: song.musicPlatform,
       musicId: song.musicId,
       musicSourceData: song.musicSourceData,
@@ -139,7 +142,7 @@ export default defineEventHandler(async (event) => {
   // 批量插入
   if (songsToInsert.length > 0) {
     const systemSettingsData = await getSystemSettingsCached()
-    const isAdmin = ['SUPER_ADMIN', 'ADMIN', 'SONG_ADMIN'].includes(user.role)
+    const isAdmin = hasAdminPermission(user, 'songs:bypass-limits')
     const activeGlobalLimits = isAdmin
       ? []
       : getActiveGlobalSubmissionLimits(systemSettingsData)

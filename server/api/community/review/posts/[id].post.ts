@@ -11,7 +11,7 @@ import {
   requireCommunityReviewer
 } from '~~/server/utils/community'
 import { createApiError } from '~~/server/utils/apiError'
-import { writeAdminAudit } from '~~/server/utils/adminAudit'
+import { recordAdminAudit } from '~~/server/utils/admin-audit'
 
 export default defineEventHandler(async (event) => {
   const user = requireCommunityReviewer(event)
@@ -49,10 +49,10 @@ export default defineEventHandler(async (event) => {
 
   /** 审核落库：记录「谁审核了谁的帖子、结果是什么」，与 AdminAuditLog 其他记录同口径 */
   const auditReview = async () => {
-    await writeAdminAudit(event, {
-      action: action === 'approve' ? 'COMMUNITY_POST_APPROVE' : 'COMMUNITY_POST_REJECT',
-      target: `帖子 #${postId}（作者 ${authorLabel}）`,
-      detail: `结果：${action === 'approve' ? '通过' : '驳回'}${
+    await recordAdminAudit(event, action === 'approve' ? 'COMMUNITY_POST_APPROVE' : 'COMMUNITY_POST_REJECT', {
+      targetType: 'post',
+      targetId: `帖子 #${postId}（作者 ${authorLabel}）`,
+      summary: `结果：${action === 'approve' ? '通过' : '驳回'}${
         note ? `；说明：${note}` : ''
       }${post.content ? `；内容：${post.content.replace(/\s+/g, ' ').slice(0, 30)}` : ''}`
     })

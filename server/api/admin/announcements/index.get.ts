@@ -18,14 +18,8 @@
 import { asc } from 'drizzle-orm'
 import { db } from '~/drizzle/db'
 import { announcements } from '~/drizzle/schema'
-import { createApiError } from '~~/server/utils/apiError'
 
-export default defineEventHandler(async (event) => {
-  const user = event.context.user
-  if (!user || !['ADMIN', 'SUPER_ADMIN'].includes(user.role)) {
-    throw createApiError(403, 'COMMON_INSUFFICIENT_PERMISSION', '权限不足')
-  }
-
+export default defineEventHandler(async () => {
   const rows = await db
     .select()
     .from(announcements)

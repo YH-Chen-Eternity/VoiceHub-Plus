@@ -1,8 +1,8 @@
-import { computed, readonly } from 'vue'
-import { useState } from '#imports'
+import { computed, ref, readonly } from 'vue'
 import { getAggregateOAuthLoginTypesOrDefault, getProviderDisplayName } from '~/utils/oauth'
 import { parseEsaCaptchaScenes } from '~/utils/esaCaptcha'
 import { applyThemeConfig, useTheme } from '~/composables/useTheme'
+import { useOrganizationLabelConfig } from '~/utils/locale'
 
 const THEME_LOGO_SEPARATOR = '||'
 
@@ -39,10 +39,8 @@ const defaultSubmissionGuidelines = `1. 投稿时无需加入书名号
 7. 本系统仅提供音乐搜索和播放管理功能，不存储任何音乐文件。所有音乐内容均来自第三方音乐平台，版权归原平台及版权方所有。用户点歌时请确保遵守相关音乐平台的服务条款，尊重音乐作品版权。我们鼓励用户支持正版音乐，在官方平台购买和收听喜爱的音乐作品。
 8. 最终解释权归广播站所有`
 
-// 站点配置默认值。状态本身放进 useState：SSR 期间按请求隔离，
-// 并通过 payload 带到客户端，避免「服务端读到别的请求的配置、客户端首帧用默认值」
-// 造成的水合不一致。
-const SITE_CONFIG_DEFAULTS = {
+// 站点配置状态
+const siteConfig = ref({
   siteTitle: '',
   siteLogoUrl: '',
   schoolLogoHomeUrl: '',
@@ -80,15 +78,10 @@ const SITE_CONFIG_DEFAULTS = {
   legalConsentVersion: '',
   defaultTheme: 'System',
   enabledThemes: JSON.stringify(['System', 'ClassicDark', 'ClassicLight', 'ModernLight'])
-}
+})
 
-const useSiteConfigState = () => useState('site-config', () => ({ ...SITE_CONFIG_DEFAULTS }))
-const useSiteConfigLoaded = () => useState('site-config-loaded', () => false)
-const useSiteConfigLoading = () => useState('site-config-loading', () => false)
-// 上次拉取失败的时间戳：WAF 会对短时间内的重复请求返回 403，
-// 失败后进入冷却，避免每个页面挂载都重试把限流撞得更狠
-const useSiteConfigFailedAt = () => useState('site-config-failed-at', () => 0)
-const SITE_CONFIG_RETRY_COOLDOWN = 30 * 1000
+const isLoaded = ref(false)
+const isLoading = ref(false)
 
 const getImageDisplayUrl = (url) => {
   const normalizedUrl = typeof url === 'string' ? url.trim() : ''
@@ -102,18 +95,23 @@ const getImageDisplayUrl = (url) => {
   return normalizedUrl
 }
 
+// 供 SSR 预取灌入站点配置（主题应用受 applyThemeConfig 的 import.meta.server 守卫，须在客户端单独触发）
+const cacheSiteConfigData = (data) => {
+  if (!data || typeof data !== 'object') return
+  siteConfig.value = { ...siteConfig.value, ...data }
+  isLoaded.value = true
+}
+
 export const useSiteConfig = () => {
   const { isDark } = useTheme()
-  const siteConfig = useSiteConfigState()
-  const isLoaded = useSiteConfigLoaded()
-  const isLoading = useSiteConfigLoading()
-  const failedAt = useSiteConfigFailedAt()
-
-  // 供 SSR 预取灌入站点配置（主题应用受 applyThemeConfig 的 import.meta.server 守卫，须在客户端单独触发）
+  const organizationLabelConfig = useOrganizationLabelConfig()
   const setSiteConfigData = (data) => {
     if (!data || typeof data !== 'object') return
-    siteConfig.value = { ...siteConfig.value, ...data }
-    isLoaded.value = true
+    organizationLabelConfig.value = {
+      organizationLabelZh: data.organizationLabelZh || '',
+      organizationLabelEn: data.organizationLabelEn || ''
+    }
+    cacheSiteConfigData(data)
   }
   // 获取站点配置
   const fetchSiteConfig = async () => {
@@ -124,12 +122,11 @@ export const useSiteConfig = () => {
 
       const response = await fetch('/api/site-config')
       if (!response.ok) {
-        // 403 多为 WAF 对短时间重复请求的限流，不是配置本身有问题
-        throw new Error(`获取站点配置失败（HTTP ${response.status}）`)
+        throw new Error('获取站点配置失败')
       }
 
       const data = await response.json()
-      siteConfig.value = data
+      setSiteConfigData(data)
       try {
         applyThemeConfig(
           data.defaultTheme,
@@ -143,6 +140,7 @@ export const useSiteConfig = () => {
       console.error('获取站点配置失败:', error)
 
       // 使用默认配置
+      organizationLabelConfig.value = {}
       siteConfig.value = {
         siteTitle: '校园广播站点歌系统',
         siteLogoUrl: '/favicon.ico',
@@ -182,10 +180,7 @@ export const useSiteConfig = () => {
         defaultTheme: 'System',
         enabledThemes: JSON.stringify(['System', 'ClassicDark', 'ClassicLight', 'ModernLight'])
       }
-      // 不置 isLoaded：本次先用默认值把页面撑起来，但允许冷却后重新拉取。
-      // 之前这里直接把 isLoaded 置真，一次 403 就会让验证码等配置在整个会话里永久失效
-      // （表现为控件不出现，提交时后端回「请完成人机验证」）。
-      failedAt.value = Date.now()
+      isLoaded.value = true
     } finally {
       isLoading.value = false
     }
@@ -304,16 +299,14 @@ export const useSiteConfig = () => {
 
   // 初始化配置（仅在客户端执行）
   const initSiteConfig = async () => {
-    if (typeof window === 'undefined' || isLoaded.value) return
-    // 刚失败过就等冷却，避免多个页面挂载时的并发重试把 WAF 限流撞得更狠
-    if (failedAt.value && Date.now() - failedAt.value < SITE_CONFIG_RETRY_COOLDOWN) return
-    await fetchSiteConfig()
+    if (typeof window !== 'undefined' && !isLoaded.value) {
+      await fetchSiteConfig()
+    }
   }
 
   // 刷新配置
   const refreshSiteConfig = async () => {
     isLoaded.value = false
-    failedAt.value = 0
     await fetchSiteConfig()
   }
 
@@ -360,8 +353,8 @@ export const useSiteConfig = () => {
     oauth,
     oauthProviders,
     fetchSiteConfig,
+    setSiteConfigData,
     initSiteConfig,
-    refreshSiteConfig,
-    setSiteConfigData
+    refreshSiteConfig
   }
 }

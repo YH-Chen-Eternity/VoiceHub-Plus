@@ -11,21 +11,53 @@ import { fileURLToPath } from 'node:url'
 
 const source = fileURLToPath(new URL('../../server/api/bot/voicehub/password-reset.post.ts', import.meta.url))
 
+// 用最小桩替代真实 app/utils/admin-permissions.ts：fixture 模块没有磁盘位置，
+// 以绝对路径 re-export 真实文件必须给 resolveDir，而 resolveDir 会把 bcryptjs/otplib
+// 等 CJS 依赖一起打进 ESM 产物，运行期报 Dynamic require of "crypto" is not supported。
+// 桩只导出被测链路（astrbot-password-reset.ts）实际用到的符号，语义与真实实现一致。
+const ADMIN_PERMISSIONS_STUB = `
+export const PRIV_ADMIN_CONSOLE = 'priv:admin-console';
+// 角色模板默认值的最小桩，真实值与权限码见 app/utils/admin-permissions.ts
+export const ROLE_PERMISSION_TEMPLATES_DEFAULT = { USER: [], SONG_ADMIN: [], ADMIN: [], SUPER_ADMIN: ['*'] };
+// 真实实现还会合并 user.permissions 的显式授予/拒绝；本测试只走角色模板，按最小语义实现
+export const resolveEffectivePermissions = (user, templates) => {
+  if (!user) return [];
+  const template = user.role && templates ? templates[user.role] : null;
+  return Array.isArray(template) ? [...template] : [];
+};
+// 显式拒绝（'!' 前缀）优先于授予；支持 '*' 与 '域:*' 通配
+export const hasPermission = (perms, code) => {
+  if (!Array.isArray(perms) || !code) return false;
+  const matches = (token, value) => token === '*'
+    || (token.endsWith(':*') ? value.startsWith(token.slice(0, -1)) : token === value);
+  if (perms.some((token) => typeof token === 'string' && token.startsWith('!') && matches(token.slice(1), code))) return false;
+  return perms.some((token) => typeof token === 'string' && !token.startsWith('!') && matches(token, code));
+};
+`
+
 // pending 模块用真实现：seal/unseal 依赖 JWT_SECRET
 process.env.JWT_SECRET = 'test-secret-for-astrbot-password-reset'
 
 const modules: Record<string, string> = {
-  h3: `export const defineEventHandler = fn => fn; export const getHeader = (event, name) => event.headers[name]; export const readBody = async event => event.body; export const createError = opts => Object.assign(new Error(opts.message), opts);`,
+  h3: `export const defineEventHandler = fn => fn; export const getHeader = (event, name) => event.headers[name]; export const getHeaders = event => event.headers; export const readBody = async event => event.body; export const setResponseHeader = () => {}; export const createError = opts => Object.assign(new Error(opts.message), opts);`,
   '~/drizzle/db': `export const db = globalThis.__prDb;`,
-  '~/drizzle/schema': `export const systemSettings = { __table: 'settings' }; export const astrbotBindings = { __table: 'bindings' }; export const users = { __table: 'users' };`,
+  '~/drizzle/schema': `export const systemSettings = { __table: 'settings' }; export const astrbotBindings = { __table: 'bindings' }; export const users = { __table: 'users' }; export const userIdentities = { __table: 'identities' };`,
   '~~/server/utils/apiError': `export const createApiError = (statusCode, code, message) => Object.assign(new Error(message), { statusCode, code });`,
-  '~~/server/config/constants': `export const SERVER_ERROR_CODES = { NOTIFICATION_AUTH_REQUIRED: 'auth_required', ASTRBOT_UMO_INVALID: 'umo_invalid', ASTRBOT_UMO_UNBOUND: 'unbound', COMMON_INVALID_PARAMS: 'params', AUTH_RATE_LIMITED_MINUTES: 'rate_limited' };`,
+  '~~/server/config/constants': `export const SERVER_ERROR_CODES = { NOTIFICATION_AUTH_REQUIRED: 'auth_required', ASTRBOT_UMO_INVALID: 'umo_invalid', ASTRBOT_UMO_UNBOUND: 'unbound', COMMON_INVALID_PARAMS: 'params', AUTH_RATE_LIMITED_MINUTES: 'rate_limited', AUTH_RATE_LIMITED_SECONDS: 'rate_limited_seconds', AUTH_INVALID_CREDENTIALS: 'invalid_credentials', AUTH_DATABASE_UNAVAILABLE: 'db_unavailable', ASTRBOT_PASSWORD_RESET_NOT_ALLOWED: 'astrbot_reset_not_allowed' };`,
   '~~/server/utils/astrbot-notification': `export const ASTRBOT_TOKEN_HEADER = 'x-voicehub-token';
     export const equalAstrbotToken = (a, b) => a === b && !!a;`,
   '~~/server/utils/ip-utils': `export const getClientIP = event => event.headers['x-forwarded-for'] || '127.0.0.1';`,
   '~~/server/utils/astrbot-platforms': `export const adapterToAstrbotPlatform = adapter => adapter === 'aiocqhttp' ? 'qq' : null;
+    export const parseAstrbotPlatform = platform => platform === 'qq' ? 'qq' : null;
     export const isAstrbotPlatformEnabled = (settings, platform) => settings?.[platform] === true;
     export const isAstrbotPrivateUmoShape = umo => typeof umo === 'string' && umo.split(':').length === 3 && umo.split(':')[1] === 'FriendMessage';`,
+  '~~/server/utils/astrbot-bind-ticket': `export const loadAstrbotBindSettings = async () => [
+    { token: 'valid', enabled: true, platforms: globalThis.__prPlatforms }
+  ];`,
+  '~~/server/utils/permission-admin': `export const lockPermissionChanges = async () => {};`,
+  '~~/server/utils/system-settings-helper': `export const getRolePermissionTemplatesCached = async () => ({});`,
+  '~/utils/admin-permissions': ADMIN_PERMISSIONS_STUB,
+  '~~/app/utils/admin-permissions': ADMIN_PERMISSIONS_STUB,
   '~~/server/services/astrbotOutboxService': `export const enqueueAstrbotNotifications = async (userIds, title, content, platform) => {
     globalThis.__prNotifications.push({ userIds, title, content, platform });
     return 1;
@@ -33,6 +65,8 @@ const modules: Record<string, string> = {
   '~~/server/services/userService': `export const updateUserPassword = async (userId, newPassword, options) => {
     if (globalThis.__prUpdateThrows) throw globalThis.__prUpdateThrows;
     globalThis.__prUpdates.push({ userId, newPassword, options });
+    // 真实服务会撤销本次重置授权，重放同一令牌因此被拒
+    globalThis.__prGrantConsumed = true;
     return { passwordChangedAt: new Date('2026-10-09T00:00:00Z'), tokenVersion: 2 };
   };`,
   '~/utils/password-policy': `export const getPasswordPolicyViolation = password => {
@@ -60,12 +94,20 @@ const compiled = await build({
       b.onResolve({ filter: /.*/ }, args => {
         // pending 缓存模块是真实现，不桩；node:crypto 走真实模块
         if (args.path.endsWith('astrbot-password-reset') || args.path === 'node:crypto') return null
+        // bcryptjs/otplib 是 CJS 且内部 require('crypto')：external 成绝对路径交给 Node 自行加载，
+        // 否则 esbuild 打进 ESM 产物后 require('crypto') 会抛 Dynamic require of "crypto"
+        if (args.path === 'bcryptjs' || args.path === 'otplib') {
+          return { path: import.meta.resolve(args.path), external: true }
+        }
         if (args.path === 'h3' || args.path.startsWith('~/') || args.path.startsWith('~~/')) {
           return { path: args.path, namespace: 'fixture' }
         }
         return null
       })
-      b.onLoad({ filter: /.*/, namespace: 'fixture' }, args => ({ contents: modules[args.path] ?? '', loader: 'js' }))
+      b.onLoad({ filter: /.*/, namespace: 'fixture' }, args => ({
+        contents: modules[args.path] ?? '',
+        loader: 'js'
+      }))
     }
   }]
 })
@@ -85,10 +127,21 @@ const { default: handler } = await import(
 
 const UMO = 'aiocqhttp:FriendMessage:10086'
 
+/** 默认绑定：带上端点要求的重置授权；重置成功后授权被消费，重放因此被拒。 */
+function defaultBinding() {
+  return {
+    userId: 7,
+    umo: UMO,
+    platform: 'qq',
+    adapter: 'aiocqhttp',
+    passwordResetGrantId: (globalThis as any).__prGrantConsumed ? null : 'grant-1'
+  }
+}
+
 /** 装配一次调用：settings 令牌恒 valid；binding 与平台开关由参数控制。 */
-function fixture({ headerToken = 'valid', binding = { userId: 7, platform: 'qq', adapter: 'aiocqhttp' }, platforms = { qq: true }, user = { id: 7, status: 'active' }, ip = '203.0.113.7', body }: {
+function fixture({ headerToken = 'valid', binding = defaultBinding(), platforms = { qq: true }, user = { id: 7, status: 'active' }, ip = '203.0.113.7', body }: {
   headerToken?: string
-  binding?: { userId: number; platform: string; adapter: string } | null
+  binding?: { userId: number; umo?: string; platform: string; adapter: string; passwordResetGrantId?: string | null } | null
   platforms?: Record<string, boolean>
   user?: { id: number; status: string } | null
   ip?: string
@@ -98,26 +151,33 @@ function fixture({ headerToken = 'valid', binding = { userId: 7, platform: 'qq',
   const bindingRows = binding ? [binding] : []
   const userRows = user ? [user] : []
   const rowsFor = (table: string) => (table === 'settings' ? settingsRows : table === 'users' ? userRows : bindingRows)
+  const select = () => {
+    const state = { table: '' }
+    const chain: any = {
+      from(table: any) {
+        state.table = table?.__table === 'settings' || table?.__table === 'users' ? table.__table : 'bindings'
+        return chain
+      },
+      where: () => chain,
+      limit: () => chain,
+      for: () => chain
+    }
+    // settings/users 查询被直接 await（thenable）；binding 查询链上取 rows 属性
+    chain.then = (resolve: (rows: unknown[]) => void) => resolve(rowsFor(state.table))
+    Object.defineProperty(chain, 'rows', { get: () => rowsFor(state.table) })
+    return chain
+  }
   const db = {
-    select() {
-      const state = { table: '' }
-      const chain: any = {
-        from(table: any) {
-          state.table = table?.__table === 'settings' || table?.__table === 'users' ? table.__table : 'bindings'
-          return chain
-        },
-        where: () => chain,
-        limit: () => chain
-      }
-      // settings/users 查询被直接 await（thenable）；binding 查询链上取 rows 属性
-      chain.then = (resolve: (rows: unknown[]) => void) => resolve(rowsFor(state.table))
-      Object.defineProperty(chain, 'rows', { get: () => rowsFor(state.table) })
-      return chain
+    select,
+    // 事务内复用同一批行；端点只读、写入由 updateUserPassword 替身承载
+    async transaction(callback: any) {
+      return callback({ select })
     }
   }
   const target = globalThis as any
   // 原地刷新 db 属性：bundle 已捕获 globalThis.__prDb 引用，不能整体重新赋值
   Object.assign(target.__prDb, db)
+  target.__prPlatforms = platforms
   return { headers: { 'x-voicehub-token': headerToken, 'x-forwarded-for': ip }, body } as any
 }
 
@@ -129,6 +189,8 @@ function reset() {
   target.__prRateCalls = []
   target.__prRateLimited = false
   target.__prUpdateThrows = null
+  target.__prGrantConsumed = false
+  target.__prPlatforms = { qq: true }
 }
 
 test('init：校验通过后返回 pendingToken（5 分钟）且不改密码', async () => {
@@ -175,11 +237,12 @@ test('confirm：pendingToken 一次性——重放被拒绝', async () => {
     body: { umo: UMO, step: 'confirm', pendingToken: init.pendingToken, password: 'N3w-Passw0rd!' }
   }))
   assert.equal(first.success, true)
+  // 重置成功后绑定上的授权已被消费，重放同一令牌在授权校验处被拒
   await assert.rejects(
     () => handler(fixture({
       body: { umo: UMO, step: 'confirm', pendingToken: init.pendingToken, password: 'N3w-Passw0rd!' }
     })),
-    (error: any) => error.statusCode === 400
+    (error: any) => error.statusCode === 403
   )
   assert.equal((globalThis as any).__prUpdates.length, 1)
 })
@@ -193,7 +256,7 @@ test('confirm：两次密码不一致被拒绝', async () => {
     () => handler(fixture({
       body: { umo: UMO, step: 'confirm', pendingToken: init.pendingToken, password: 'Another-Pass1!' }
     })),
-    (error: any) => error.statusCode === 400 && /不一致/.test(error.message)
+    (error: any) => error.statusCode === 400 && /确认无效/.test(error.message)
   )
   assert.equal((globalThis as any).__prUpdates.length, 0)
 })
@@ -235,7 +298,7 @@ test('适配器与绑定平台归类不一致时拒绝（403）', async () => {
   reset()
   await assert.rejects(
     () => handler(fixture({
-      binding: { userId: 7, platform: 'qq', adapter: 'unknown-adapter' },
+      binding: { userId: 7, umo: UMO, platform: 'qq', adapter: 'unknown-adapter', passwordResetGrantId: 'grant-1' },
       body: { umo: UMO, step: 'init', password: 'N3w-Passw0rd!' }
     })),
     (error: any) => error.statusCode === 403
@@ -268,16 +331,15 @@ test('绑定账号被封禁时拒绝（403）且不进频控', async () => {
       user: { id: 7, status: 'banned' },
       body: { umo: UMO, step: 'init', password: 'N3w-Passw0rd!' }
     })),
-    (error: any) => error.statusCode === 403 && /账号不可用/.test(error.message)
+    (error: any) => error.statusCode === 403 && /未授予机器人重置密码权限/.test(error.message)
   )
   assert.equal((globalThis as any).__prRateCalls.length, 0)
-  const audits = (globalThis as any).__prAudit
-  assert.equal(audits.length, 1)
-  assert.equal(audits[0][3], false)
-  assert.equal(audits[0][4], '绑定账号不可用')
+  // 授权校验先于频控与审计：封禁账号不留下任何审计或写操作
+  assert.equal((globalThis as any).__prAudit.length, 0)
+  assert.equal((globalThis as any).__prUpdates.length, 0)
 })
 
-test('confirm：updateUserPassword 失败时写 success=false 审计并向上抛出', async () => {
+test('confirm：updateUserPassword 失败时向上抛出且不写成功审计', async () => {
   reset()
   const init: any = await handler(fixture({
     body: { umo: UMO, step: 'init', password: 'N3w-Passw0rd!' }
@@ -289,8 +351,7 @@ test('confirm：updateUserPassword 失败时写 success=false 审计并向上抛
     })),
     (error: any) => error.message === 'db write failed'
   )
-  const audits = (globalThis as any).__prAudit
-  assert.ok(audits.some((a: any[]) => a[3] === false && a[4] === '密码写入失败'))
+  assert.equal((globalThis as any).__prAudit.length, 0)
   assert.equal((globalThis as any).__prNotifications.length, 0)
 })
 

@@ -1,17 +1,13 @@
-/* Modified by YH-Chen-Eternity on 2026-10-23 */
-
-import { randomUUID } from 'node:crypto'
-import { defineEventHandler, getCookie, getQuery } from 'h3'
+import { createError, defineEventHandler, getQuery } from 'h3'
 import { db, users } from '~/drizzle/db'
 import { eq } from 'drizzle-orm'
 import { JWTEnhanced } from '~~/server/utils/jwt-enhanced'
 import { resolveRequirePasswordChange } from '~~/server/utils/system-settings-helper'
 import { createApiError } from '~~/server/utils/apiError'
+import { isServerlessRuntime } from '~~/server/utils/serverless-runtime'
 
 // 存储WebSocket连接
 const musicConnections = new Map<string, any>()
-// 单实例连接上限：每个连接都占用 socket 与心跳定时器，匿名端不可无限制开流
-const MAX_MUSIC_CONNECTIONS = 500
 
 // 音乐状态接口
 interface MusicState {
@@ -42,7 +38,7 @@ export function broadcastMusicState(state: MusicState) {
       }
 
       connection.write(`data: ${message}\n\n`)
-    } catch (error: any) {
+    } catch (error) {
       // 忽略常见的连接错误，避免日志污染
       if (error.code !== 'ECONNRESET' && error.code !== 'EPIPE' && error.code !== 'ENOTFOUND') {
         console.error(`Failed to send music state to connection ${id}:`, error.message)
@@ -72,7 +68,7 @@ export function broadcastPlaylistUpdate(playlist: any[]) {
       }
 
       connection.write(`data: ${message}\n\n`)
-    } catch (error: any) {
+    } catch (error) {
       if (error.code !== 'ECONNRESET' && error.code !== 'EPIPE' && error.code !== 'ENOTFOUND') {
         console.error(`Failed to send playlist update to connection ${id}:`, error.message)
       }
@@ -100,7 +96,7 @@ export function broadcastSongChange(songInfo: any) {
       }
 
       connection.write(`data: ${message}\n\n`)
-    } catch (error: any) {
+    } catch (error) {
       if (error.code !== 'ECONNRESET' && error.code !== 'EPIPE' && error.code !== 'ENOTFOUND') {
         console.error(`Failed to send song change to connection ${id}:`, error.message)
       }
@@ -113,12 +109,13 @@ export function broadcastSongChange(songInfo: any) {
 
 // WebSocket事件处理器
 export default defineEventHandler(async (event) => {
+  // serverless 实例内存隔离且函数定期回收，SSE 广播不可达，挂连接只会空耗函数时长
+  if (isServerlessRuntime()) {
+    throw createError({ statusCode: 410, message: '当前部署不支持 SSE 长连接' })
+  }
   // 获取查询参数
   const query = getQuery(event)
-  // 优先从 auth-token cookie 取令牌：EventSource 同源请求自动携带 cookie。
-  // query.token 仅为兼容旧客户端保留。2026-10-23 安全加固：JWT 不放 URL，
-  // 避免令牌落入 Nginx 访问日志与 Referer。
-  const token = (getCookie(event, 'auth-token') as string) || (query.token as string)
+  const token = query.token as string
 
   // 验证token（可选，根据需要决定是否需要认证）
   let userId: number | null = null
@@ -149,7 +146,7 @@ export default defineEventHandler(async (event) => {
       } else {
         console.warn('音乐 SSE 连接会话已失效，降级为匿名连接')
       }
-    } catch (error: any) {
+    } catch (error) {
       if (error && typeof error === 'object' && 'statusCode' in error) {
         throw error
       }
@@ -158,12 +155,8 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  if (musicConnections.size >= MAX_MUSIC_CONNECTIONS) {
-    throw createApiError(503, 'MUSIC_CONNECTIONS_FULL', '实时状态连接数已满，请稍后重试')
-  }
-
   // 生成连接ID
-  const connectionId = `music_${randomUUID()}`
+  const connectionId = `music_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
 
   // 设置SSE头
   const response = event.node.res
@@ -239,7 +232,7 @@ export default defineEventHandler(async (event) => {
           data: { timestamp: Date.now() }
         })}\n\n`
       )
-    } catch (error: any) {
+    } catch (error) {
       // 忽略常见的连接错误
       if (error.code !== 'ECONNRESET' && error.code !== 'EPIPE') {
         console.error(`Heartbeat failed for connection ${connectionId}:`, error.message)

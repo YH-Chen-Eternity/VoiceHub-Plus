@@ -1,15 +1,11 @@
-// Modified by YH-Chen on 2026-10-17
 import { existsSync } from 'node:fs'
-import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { buildRedisKey, getRedisClient } from '~~/server/utils/redis'
-import { getServerTimestamp } from '~~/server/utils/serverTime'
+import { randomBytes } from 'node:crypto'
 import { getClientIP } from '~~/server/utils/ip-utils'
-import {
-  isNeteaseRealIpEnabled,
-  resolveNeteaseOutboundIp
-} from '~~/server/utils/neteaseRealIp'
+import { isNeteaseRealIpEnabled, resolveNeteaseOutboundIp } from '~~/server/utils/neteaseRealIp'
+import { getServerTimestamp } from '~~/server/utils/serverTime'
+import { buildRedisKey, getRedisClient, isRedisConfigured } from '~~/server/utils/redis'
 
 const neteaseEnhancedApiPromise = import('@neteasecloudmusicapienhanced/api').then((mod) => {
   return (mod.default || {}) as Record<string, (params: Record<string, any>) => Promise<any>>
@@ -19,6 +15,153 @@ const neteaseEnhancedApiPromise = import('@neteasecloudmusicapienhanced/api').th
 const NETEASE_CALL_TIMEOUT_MS = 12000
 // xeapi 公钥预热同样可能挂起，且模块级 promise 被所有请求共用，必须单独封顶
 const NETEASE_CONFIG_TIMEOUT_MS = 5000
+// 整体截止时间到期的机器可读标记，用于识别此类预期失败
+const NETEASE_UPSTREAM_TIMEOUT_CODE = 'NETEASE_UPSTREAM_TIMEOUT'
+
+// 803 补发缓存按二维码有效期保留，超出窗口只是不再回放，缓存本身不必立刻删除
+const QR_REPLAY_CACHE_TTL_MS = 5 * 60 * 1000
+// 补发窗口独立于缓存 TTL：登录 cookie 是一次性凭证，只在确认成功后极短时间内回放
+const QR_REPLAY_WINDOW_MS = 10 * 1000
+// 进程内缓存上限，防止匿名请求用随机 unikey 撑爆内存
+const QR_REPLAY_CACHE_LIMIT = 500
+// 发起方标识：只有领取该二维码的客户端才能取回补发结果
+const QR_OWNER_COOKIE = 'vh_qr_owner'
+const QR_OWNER_COOKIE_PATH = '/api/api-enhanced/netease'
+const QR_OWNER_COOKIE_MAX_AGE = 300
+// 补发缓存读写的独立超时：Redis 抖动不能拖慢或打断登录
+const REDIS_OP_TIMEOUT_MS = 300
+
+interface QrReplayEntry {
+  body: Record<string, any>
+  storedAt: number
+}
+
+// 进程内补发缓存：单实例下命中最快；多实例场景由 Redis 兜底
+const qrReplayCache = new Map<string, QrReplayEntry>()
+
+// 本文件不依赖 h3 的自动导入（测试夹具只提供部分导出），直接读 Node 原生请求头
+const readRequestHeaders = (event: any): Record<string, any> =>
+  (event?.node?.req?.headers || {}) as Record<string, any>
+
+const readCookieValue = (event: any, name: string): string => {
+  const headers = readRequestHeaders(event)
+  const cookieText = headers?.cookie ? String(headers.cookie) : ''
+  if (!cookieText) return ''
+  const matched = cookieText.match(new RegExp(`(?:^|;\\s*)${name}=([0-9a-f]+)`, 'i'))
+  return matched?.[1] || ''
+}
+
+// 首次领取二维码时下发发起方标识；已有标识（同一浏览器继续扫码）不重复下发
+const ensureQrOwner = (event: any): void => {
+  if (readCookieValue(event, QR_OWNER_COOKIE)) return
+  const owner = randomBytes(16).toString('hex')
+  // 必须用 appendHeader：setHeader 会覆盖上游已下发的 set-cookie（如 NMTID）
+  appendHeader(
+    event,
+    'set-cookie',
+    `${QR_OWNER_COOKIE}=${owner}; Path=${QR_OWNER_COOKIE_PATH}; Max-Age=${QR_OWNER_COOKIE_MAX_AGE}; HttpOnly; SameSite=Lax`
+  )
+}
+
+const qrReplayCacheKey = (owner: string, unikey: string) => `${owner}:${unikey}`
+
+const pruneQrReplayCache = (now: number): void => {
+  for (const [key, entry] of qrReplayCache) {
+    if (now - entry.storedAt > QR_REPLAY_CACHE_TTL_MS) qrReplayCache.delete(key)
+  }
+  // Map 保持插入顺序，超限时从最旧条目开始淘汰
+  while (qrReplayCache.size > QR_REPLAY_CACHE_LIMIT) {
+    const oldest = qrReplayCache.keys().next().value
+    if (oldest === undefined) break
+    qrReplayCache.delete(oldest)
+  }
+}
+
+const redisReplayKey = (owner: string, unikey: string) =>
+  buildRedisKey('netease', 'qr-replay', owner, unikey)
+
+async function withRedisDeadline<T>(task: () => Promise<T>): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      task(),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), REDIS_OP_TIMEOUT_MS)
+      })
+    ])
+  } catch (error: unknown) {
+    // 缓存读写失败只影响补发，登录本身照常返回
+    console.warn(`[Netease] 扫码补发缓存异常: ${error instanceof Error ? error.message : String(error)}`)
+    return null
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
+
+// 803 确认成功时暂存结果，供同一发起方的后续查询回放
+const rememberQrLoginResult = async (
+  owner: string,
+  unikey: string,
+  body: Record<string, any>
+): Promise<void> => {
+  const storedAt = getServerTimestamp()
+  qrReplayCache.set(qrReplayCacheKey(owner, unikey), { body, storedAt })
+  pruneQrReplayCache(storedAt)
+  if (!isRedisConfigured()) return
+  await withRedisDeadline(async () => {
+    const client = await getRedisClient()
+    if (!client) return null
+    await client.set(
+      redisReplayKey(owner, unikey),
+      JSON.stringify({ body, storedAt }),
+      { PX: QR_REPLAY_CACHE_TTL_MS }
+    )
+    return null
+  })
+}
+
+// 只回放窗口内、且属于同一发起方的 803 结果；其它二维码互不影响
+const findQrLoginResult = async (
+  owner: string,
+  unikey: string
+): Promise<Record<string, any> | null> => {
+  const now = getServerTimestamp()
+  const cached = qrReplayCache.get(qrReplayCacheKey(owner, unikey))
+  if (cached && now - cached.storedAt <= QR_REPLAY_WINDOW_MS) {
+    // 不做「命中即删」：前端补查与轮询可能并发，删掉会让后到的请求拿到「已过期」
+    return cached.body
+  }
+  if (!isRedisConfigured()) return null
+  const entry = await withRedisDeadline(async () => {
+    const client = await getRedisClient()
+    if (!client) return null
+    const key = redisReplayKey(owner, unikey)
+    const raw = await client.get(key)
+    if (!raw) return null
+    // 多实例下以 Redis 的剩余 TTL 反推写入年龄，避免各实例时钟不一致
+    const ttl = await client.pTTL(key)
+    if (ttl <= 0 || QR_REPLAY_CACHE_TTL_MS - ttl > QR_REPLAY_WINDOW_MS) return null
+    return JSON.parse(raw) as { body: Record<string, any> }
+  })
+  return entry?.body ?? null
+}
+
+const handleQrLoginCheck = async (
+  event: any,
+  params: Record<string, any>,
+  body: Record<string, any> | null | undefined
+): Promise<Record<string, any> | null> => {
+  const unikey = String(params.key || '')
+  if (!unikey) return null
+  const owner = readCookieValue(event, QR_OWNER_COOKIE)
+  // 没有发起方标识的客户端既不缓存也不回放，保持改造前的一次性行为
+  if (!owner) return null
+  if (body?.code === 803) {
+    await rememberQrLoginResult(owner, unikey, body)
+    return null
+  }
+  return await findQrLoginResult(owner, unikey)
+}
 
 async function withDeadline<T>(task: Promise<T>, ms: number, endpoint: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -28,6 +171,7 @@ async function withDeadline<T>(task: Promise<T>, ms: number, endpoint: string): 
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(createError({
           statusCode: 504,
+          statusMessage: NETEASE_UPSTREAM_TIMEOUT_CODE,
           message: `网易云接口 ${endpoint} 调用超时`
         })), ms)
       })
@@ -48,6 +192,8 @@ const allowedEndpoints = new Map<string, Set<string>>([
   ['album', new Set(['GET'])],
   ['lyric', new Set(['GET'])],
   ['lyric/new', new Set(['GET'])],
+  // 播客节目列表
+  ['dj/program', new Set(['GET'])],
   // 听歌识曲（音频指纹走请求体，仅 POST）
   ['audio/match', new Set(['POST'])],
   // 评论
@@ -75,108 +221,6 @@ const allowedEndpoints = new Map<string, Set<string>>([
 
 // xeapi 公钥缓存文件路径（由 generateConfig 写入系统临时目录）
 const xeapiPublicKeyPath = join(tmpdir(), 'xeapi_public_key')
-
-// 扫码登录结果暂存（发起方 + unikey → cookie），用于 803 响应丢失后的补发。
-// 该路由匿名可达，unikey 又出现在二维码内容里，若只按 unikey 回放，任何拿到该 key
-// 的客户端都能兑换 cookie，等于把一次性的 803 延长成 5 分钟窗口。因此条目与发起方
-// 绑定：qr/key 下发随机 owner cookie，check 时校验一致才回放。
-const QR_LOGIN_TTL_SECONDS = 5 * 60
-// 803 补发窗口。前端在 803 响应丢失后会补查两次（1.2s×2），再加一轮 3s 轮询，
-// 10s 已足够覆盖正常抖动；给到 60s 是为了慢网络冗余。缓存本身仍保留 5 分钟
-// （多实例兜底 / 同一浏览器重开），但超过该窗口的记录不再回放，避免把
-// 「一次性的登录凭证」放大成 5 分钟内可被同一 owner 反复兑换。
-const QR_REPLAY_WINDOW_SECONDS = 10
-const QR_OWNER_COOKIE = 'vh_qr_owner'
-const QR_CACHE_MAX_ENTRIES = 500
-const QR_STORE_TIMEOUT_MS = 300
-
-type QrLoginRecord = { cookie: string; at: number }
-
-const qrLoginMemory = new Map<string, QrLoginRecord>()
-const qrLoginCacheKey = (owner: string, unikey: string) => `${owner}:${unikey}`
-const qrLoginRedisKey = (cacheKey: string) => buildRedisKey('netease-qr-login', cacheKey)
-
-/** 共享存储只做加速：不可用或过慢时按进程内缓存处理，不阻塞登录链路 */
-const getQrRedis = () =>
-  withDeadline(getRedisClient(), QR_STORE_TIMEOUT_MS, 'qr-login-store').catch(() => null)
-
-const readRequestCookie = (event: any, name: string): string => {
-  const raw = event?.node?.req?.headers?.cookie
-  if (typeof raw !== 'string') return ''
-  for (const part of raw.split(';')) {
-    const index = part.indexOf('=')
-    if (index <= 0) continue
-    if (part.slice(0, index).trim() === name) return part.slice(index + 1).trim()
-  }
-  return ''
-}
-
-const rememberQrLogin = async (owner: string, unikey: string, cookie: string) => {
-  const cacheKey = qrLoginCacheKey(owner, unikey)
-  // 过期条目交给分钟级定时任务处理。到上限时按插入顺序淘汰最旧的一条，
-  // 不能整体 clear，否则会误删其他访客仍在有效期内的 803 结果。
-  if (qrLoginMemory.size >= QR_CACHE_MAX_ENTRIES) {
-    const oldest = qrLoginMemory.keys().next()
-    if (!oldest.done) qrLoginMemory.delete(oldest.value)
-  }
-  qrLoginMemory.set(cacheKey, { cookie, at: getServerTimestamp() })
-
-  // 多实例部署（Vercel / Netlify）下首次 803 与前端重试可能落在不同实例，
-  // 进程内缓存命中不了，配置 Redis 时写一份共享副本。写失败只影响补发，不影响登录。
-  const redis = await getQrRedis()
-  if (!redis) return
-  await withDeadline(
-    redis.set(qrLoginRedisKey(cacheKey), cookie, { EX: QR_LOGIN_TTL_SECONDS }),
-    QR_STORE_TIMEOUT_MS,
-    'qr-login-store'
-  ).catch((error: unknown) => {
-    console.warn(
-      `[Netease] 扫码结果写入共享存储失败: ${error instanceof Error ? error.message : String(error)}`
-    )
-  })
-}
-
-const replayQrLogin = async (owner: string, unikey: string): Promise<string | undefined> => {
-  const cacheKey = qrLoginCacheKey(owner, unikey)
-  const hit = qrLoginMemory.get(cacheKey)
-  if (hit) {
-    const age = getServerTimestamp() - hit.at
-    if (age <= QR_REPLAY_WINDOW_SECONDS * 1000) return hit.cookie
-    // 超出补发窗口后即使缓存没过期也不再回放；命中时仍不删除，
-    // 避免与并发轮询互相覆盖，统一交给 TTL 清理
-    if (age > QR_LOGIN_TTL_SECONDS * 1000) qrLoginMemory.delete(cacheKey)
-    return undefined
-  }
-
-  const redis = await getQrRedis()
-  if (!redis) return undefined
-  // 不在命中时删除：前端重试与轮询可能并发，先到的 803 删掉缓存后，
-  // 后到的 800 会把成功状态覆盖成「已过期」。缓存由 TTL 统一回收。
-  const sharedKey = qrLoginRedisKey(cacheKey)
-  const shared = await withDeadline(
-    redis.get(sharedKey),
-    QR_STORE_TIMEOUT_MS,
-    'qr-login-store'
-  ).catch(() => null)
-  if (!shared) return undefined
-  // 共享副本只存了 cookie，用剩余 TTL 反推写入时间；拿不到 TTL 时保守不回放
-  const remainingMs = await withDeadline(
-    redis.pTTL(sharedKey),
-    QR_STORE_TIMEOUT_MS,
-    'qr-login-store'
-  ).catch(() => -1)
-  if (typeof remainingMs !== 'number' || remainingMs < 0) return undefined
-  const age = QR_LOGIN_TTL_SECONDS * 1000 - remainingMs
-  return age <= QR_REPLAY_WINDOW_SECONDS * 1000 ? shared : undefined
-}
-
-// 低流量下条目上限兜不住过期数据，按分钟兜底清理；unref 避免阻止进程退出
-setInterval(() => {
-  const cutoff = getServerTimestamp() - QR_LOGIN_TTL_SECONDS * 1000
-  for (const [k, v] of qrLoginMemory) {
-    if (v.at < cutoff) qrLoginMemory.delete(k)
-  }
-}, 60 * 1000).unref()
 
 let ncmConfigReady = false
 let ncmConfigPromise: Promise<void> | null = null
@@ -257,8 +301,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const rawQuery = getQuery(event)
-  const queryParams = normalizeParams(rawQuery)
+  const queryParams = normalizeParams(getQuery(event))
   let bodyParams: Record<string, any> = {}
 
   if (method !== 'GET') {
@@ -269,73 +312,53 @@ export default defineEventHandler(async (event) => {
   }
 
   const params = { ...queryParams, ...bodyParams }
-  // 出口 IP 只透传访客真实地址：网易云按请求来源判定地区，用访客地址才能让
-  // 登录地点、账号校验与用户实际所处位置一致。客户端自带的 realIP 直接丢弃，
-  // 避免该代理变成任意 IP 的伪造入口；拿不到访客地址时不注入，绝不回退伪造。
+
+  // 所有接口都透传访客真实 IP，网易云按请求来源 IP 判定地区；
+  // 拿不到访客公网地址时不注入、也不回退，让上游按服务器真实出口请求
   delete params.realIP
   if (isNeteaseRealIpEnabled()) {
     const outboundIp = resolveNeteaseOutboundIp(getClientIP(event))
-    if (outboundIp) {
-      params.realIP = outboundIp
-      if (process.env.NETEASE_REAL_IP_DEBUG === 'true') {
-        console.log(`[Netease] ${endpointPath} 出口 IP: ${outboundIp}`)
-      }
-    } else if (process.env.NETEASE_REAL_IP_DEBUG === 'true') {
-      // 拿不到访客公网 IP：不注入 realIP，由上游按服务器真实出口请求
-      console.log(`[Netease] ${endpointPath} 未取到访客公网 IP，使用服务器出口`)
-    }
+    if (outboundIp) params.realIP = outboundIp
   }
 
   // 等待 xeapi 公钥等配置就绪：超时或失败都继续，让上游错误以有界的失败返回，而不是无限等待
   await withDeadline(ensureNcmConfig(), NETEASE_CONFIG_TIMEOUT_MS, 'generateConfig').catch((error: unknown) => {
     console.warn(`[Netease] xeapi 配置初始化超时: ${error instanceof Error ? error.message : String(error)}`)
   })
+
   try {
     const result = await withDeadline(handler(params), NETEASE_CALL_TIMEOUT_MS, endpointPath)
+    // 网易云只在确认成功那一次返回 803 + cookie，unikey 随即被消费；
+    // 后续同键查询若不再是 803，按发起方回放暂存结果，避免网关抖动丢掉登录态
+    if (endpointPath === 'login/qr/check') {
+      const replayed = await handleQrLoginCheck(event, params, result?.body ?? result)
+      if (replayed) return replayed
+    }
     if (Array.isArray(result?.cookie) && result.cookie.length > 0) {
       setHeader(event, 'set-cookie', result.cookie)
     }
     if (typeof result?.status === 'number') {
       setResponseStatus(event, result.status)
     }
-    const body = result?.body ?? result
-    // 扫码结果补发：803 只在网易云侧出现一次，前端那次响应若被网关打断（502/504），
-    // cookie 就永久丢失，用户看到的是「手机确认成功却没登上」。按 unikey 暂存后回放。
-    // 复用的 owner 让同一浏览器重开二维码时仍能回放到自己那次的 803。
-    if (endpointPath === 'login/qr/key' && !readRequestCookie(event, QR_OWNER_COOKIE)) {
-      appendHeader(
-        event,
-        'set-cookie',
-        `${QR_OWNER_COOKIE}=${randomBytes(16).toString('hex')}; Path=/api/api-enhanced/netease` +
-          `; Max-Age=${QR_LOGIN_TTL_SECONDS}; HttpOnly; SameSite=Lax`
-      )
+    // owner 必须在上游 set-cookie 之后追加，否则会被 setHeader 覆盖
+    if (endpointPath === 'login/qr/key') {
+      ensureQrOwner(event)
     }
-    if (endpointPath === 'login/qr/check') {
-      const qrKey = typeof params.key === 'string' ? params.key : ''
-      const owner = readRequestCookie(event, QR_OWNER_COOKIE)
-      const code = Number(body?.code)
-      const loginCookie = typeof body?.cookie === 'string' ? body.cookie : ''
-      // owner 缺失（客户端禁用 Cookie）时不缓存也不回放，退回改造前的行为
-      if (qrKey && owner && code === 803 && loginCookie) {
-        await rememberQrLogin(owner, qrKey, loginCookie)
-      } else if (qrKey && owner && code !== 803) {
-        const replayed = await replayQrLogin(owner, qrKey)
-        if (replayed) {
-          // 只回干净结构，避免把上游的「二维码已过期」等文案一起带给前端
-          return { code: 803, message: '登录成功', cookie: replayed }
-        }
-      }
-    }
-    return body
+    return result?.body ?? result
   } catch (error: any) {
     // 上游模块以 { status, body: { code, msg } } 形态抛出失败，真实原因在 body.msg
     const upstream = error?.body ?? null
     const upstreamMessage = upstream?.msg || upstream?.message || error?.message
     console.warn(`[Netease] ${endpointPath} 调用失败: ${error?.status || 500} ${upstreamMessage}`)
-    throw createError({
+    const wrapped = createError({
       statusCode: error?.statusCode || error?.status || 500,
       message: upstreamMessage || '网易云接口调用失败',
       data: { endpoint: endpointPath, upstream }
     })
+    // 截止时间到期的标记需要透传，否则重包后 Sentry 过滤无法识别
+    if (error?.statusMessage === NETEASE_UPSTREAM_TIMEOUT_CODE) {
+      wrapped.statusMessage = NETEASE_UPSTREAM_TIMEOUT_CODE
+    }
+    throw wrapped
   }
 })

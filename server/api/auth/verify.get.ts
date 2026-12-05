@@ -1,12 +1,11 @@
-/* Modified by YH-Chen-Eternity on 2026-10-23 */
-
 import { db } from '~/drizzle/db'
 import { users } from '~/drizzle/schema'
 import { eq } from 'drizzle-orm'
 import { createApiError } from '~~/server/utils/apiError'
-import { resolveRequirePasswordChange } from '~~/server/utils/system-settings-helper'
+import { getRolePermissionTemplatesCached, resolveRequirePasswordChange } from '~~/server/utils/system-settings-helper'
 import { getPasswordSetupState } from '~~/server/utils/initial-password-policy'
 import { resolveAvatarSource } from '~~/server/utils/user-avatar'
+import { resolveEffectivePermissions } from '~~/app/utils/admin-permissions'
 import { resolveEffectivePages } from '~~/types/rolePages'
 import { getRolePagesCached } from '~~/server/utils/rolePagesSettings'
 
@@ -34,8 +33,7 @@ export default defineEventHandler(async (event) => {
       passwordChangedAt: true,
       avatarProvider: true,
       avatarProviderUserId: true,
-      email: true,
-      emailVerified: true
+      permissions: true
     },
     with: {
       identities: {
@@ -58,15 +56,19 @@ export default defineEventHandler(async (event) => {
 
   // 与登录接口保持一致：按系统开关与用户状态计算强制改密及首次设置密码状态
   const requirePasswordChange = await resolveRequirePasswordChange(dbUser)
-
-  // 角色后台页面权限：仅可配置角色返回生效页面列表（超管恒为全部页面，无需下发）
-  // rolePages 走 60s 进程内缓存，避免高并发 verify 重复查询 SystemSettings
-  let effectivePages: string[] | undefined
-  if (['ADMIN', 'SONG_ADMIN', 'BROADCASTER', 'REVIEWER'].includes(dbUser.role)) {
-    effectivePages = resolveEffectivePages(dbUser.role, await getRolePagesCached()) ?? undefined
-  }
-
   const passwordSetupState = getPasswordSetupState(dbUser, requirePasswordChange)
+  const perms = resolveEffectivePermissions(dbUser, await getRolePermissionTemplatesCached())
+
+  // 角色后台页面权限：与登录接口一致下发生效页面（超管恒为全部页面）。
+  // rolePages 读取失败不影响 verify 主流程，前端回退到内置默认页面。
+  let effectivePages: string[] | undefined
+  try {
+    if (['ADMIN', 'SONG_ADMIN', 'BROADCASTER', 'REVIEWER'].includes(dbUser.role)) {
+      effectivePages = resolveEffectivePages(dbUser.role, await getRolePagesCached()) ?? undefined
+    }
+  } catch (error) {
+    console.warn('[Auth Verify] 解析角色页面权限失败:', error)
+  }
 
   // 构建返回的用户对象，只包含需要的字段
   const avatarSource = resolveAvatarSource(dbUser, dbUser.identities || [])
@@ -77,16 +79,15 @@ export default defineEventHandler(async (event) => {
     grade: dbUser.grade,
     class: dbUser.class,
     role: dbUser.role,
+    perms,
+    effectivePages,
     forcePasswordChange: dbUser.forcePasswordChange,
     forceUsernameChange: dbUser.forceUsernameChange,
     passwordChangedAt: dbUser.passwordChangedAt,
     requirePasswordChange,
     ...passwordSetupState,
     has2FA: dbUser.identities?.some((id: any) => id.provider === 'totp') || false,
-    avatar: avatarSource?.url ?? null,
-    email: dbUser.email ?? null,
-    emailVerified: !!dbUser.emailVerified,
-    effectivePages
+    avatar: avatarSource?.url ?? null
   }
 
   return {

@@ -1,14 +1,14 @@
-/* Modified by YH-Chen-Eternity on 2026-10-23 */
-
 import { db } from '~/drizzle/db'
-import { createSongPlayedNotifications } from '~~/server/services/notificationService'
-import { songs, songReplayRequests, schedules } from '~/drizzle/schema'
-import { eq, and, inArray, lte, sql } from 'drizzle-orm'
-import { getBeijingTime, getBeijingEndOfDay } from '~/utils/timeUtils'
-import { getClientIP } from '~~/server/utils/ip-utils'
-import { restoreReplayRequestsToPending } from '~~/server/utils/scheduleReplayBinding'
-import { enqueueAstrbotGroupEvent } from '~~/server/services/astrbotGroupService'
 import { z } from 'zod'
+import { songs, schedules } from '~/drizzle/schema'
+import { and, eq, inArray, sql } from 'drizzle-orm'
+import { getBeijingEndOfDay } from '~/utils/timeUtils'
+import { updateSongPlayed, notifySongsPlayed } from '~~/server/services/songPlayedService'
+import { recordAdminAudit } from '~~/server/utils/admin-audit'
+
+// Plus 规则：撤回已播放仅管理员/歌曲管理员可执行；放歌员与歌曲管理员只能标记今天及以前排期的歌曲
+const UNMARK_ROLES = ['ADMIN', 'SUPER_ADMIN', 'SONG_ADMIN']
+const SCHEDULE_GUARDED_ROLES = ['SONG_ADMIN', 'BROADCASTER']
 
 const markPlayedSchema = z.object({
   songId: z.number().optional(),
@@ -17,16 +17,6 @@ const markPlayedSchema = z.object({
 })
 
 export default defineEventHandler(async (event) => {
-  // 检查用户认证
-  const user = event.context.user
-
-  if (!user) {
-    throw createError({
-      statusCode: 401,
-      message: '需要登录才能标记歌曲'
-    })
-  }
-
   const body = await readBody(event)
   const validatedDataResult = markPlayedSchema.safeParse(body)
 
@@ -38,22 +28,6 @@ export default defineEventHandler(async (event) => {
   }
 
   const validatedData = validatedDataResult.data
-
-  // 撤回已播放
-  const isUnmark = validatedData.unmark === true
-
-  // 权限校验：放歌员（BROADCASTER）可以标记歌曲已播放，但不能「取消已播放」；
-  // 其余变更排期状态的角色维持原有权限。
-  if (isUnmark
-    ? !['ADMIN', 'SUPER_ADMIN', 'SONG_ADMIN'].includes(user.role)
-    : !['ADMIN', 'SUPER_ADMIN', 'SONG_ADMIN', 'BROADCASTER'].includes(user.role)) {
-    throw createError({
-      statusCode: 403,
-      message: isUnmark
-        ? '只有管理员可以取消歌曲的已播放状态'
-        : '只有管理员或放歌员可以标记歌曲为已播放'
-    })
-  }
 
   const songIds = Array.from(
     new Set([
@@ -69,12 +43,23 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  // 撤回已播放
+  const isUnmark = validatedData.unmark === true
+
+  const operator = event.context.user
+  if (isUnmark && operator && !UNMARK_ROLES.includes(operator.role)) {
+    throw createError({
+      statusCode: 403,
+      message: '只有管理员可以取消歌曲的已播放状态'
+    })
+  }
+
   // 广播站（SONG_ADMIN）与放歌员（BROADCASTER）只能标记「今天及以前」排期的歌曲：
   // 排期在明天及以后的歌曲须等到当天才能标播放，避免提前把未播出场次标成已播。
   // ADMIN / SUPER_ADMIN 不受此限制（可修正误排期）。
   let allowedSongIds = songIds
   let skippedBySchedule = 0
-  if (!isUnmark && (user.role === 'SONG_ADMIN' || user.role === 'BROADCASTER')) {
+  if (!isUnmark && operator && SCHEDULE_GUARDED_ROLES.includes(operator.role)) {
     const earliestSchedules = await db
       .select({
         songId: schedules.songId,
@@ -108,81 +93,15 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  // 过滤需要更新的歌曲
-  const condition = !isUnmark
-    ? and(inArray(songs.id, allowedSongIds), eq(songs.played, false))
-    : and(inArray(songs.id, allowedSongIds), eq(songs.played, true))
+  const operatorId = Number(operator?.id || event.context.apiKey?.createdByUserId)
+  const updatedSongIds = await db.transaction(tx => updateSongPlayed(tx, allowedSongIds, operatorId, isUnmark))
+  if (!isUnmark) notifySongsPlayed(event, updatedSongIds)
 
-  const { updatedSongsResult, updatedSongIds } = await db.transaction(async (tx) => {
-    const updatedSongsResult = await tx
-      .update(songs)
-      .set({
-        played: !isUnmark,
-        playedAt: isUnmark ? null : getBeijingTime()
-      })
-      .where(condition)
-      .returning({ id: songs.id })
-
-    const updatedSongIds = updatedSongsResult.map((s) => s.id)
-
-    if (updatedSongIds.length > 0) {
-      if (!isUnmark) {
-        // 标记已播放：履行全部待处理的重播申请
-        const updatedRequests = await tx
-          .update(songReplayRequests)
-          .set({
-            status: 'FULFILLED',
-            updatedAt: new Date()
-          })
-          .where(
-            and(
-              inArray(songReplayRequests.songId, updatedSongIds),
-              eq(songReplayRequests.status, 'PENDING')
-            )
-          )
-          .returning({ id: songReplayRequests.id })
-
-        if (updatedRequests.length > 0) {
-          console.log(`将 ${updatedRequests.length} 个重播申请状态更新为 FULFILLED（歌曲已播放）`)
-        }
-      } else {
-        // 撤回已播放：每人仅恢复最新一条，避免违反部分唯一索引
-        const restoredCount = await restoreReplayRequestsToPending({
-          tx,
-          songIds: updatedSongIds,
-          at: new Date()
-        })
-
-        if (restoredCount > 0) {
-          console.log(`将 ${restoredCount} 个重播申请状态恢复为 PENDING（撤回已播放）`)
-        }
-      }
-    }
-
-    return { updatedSongsResult, updatedSongIds }
+  await recordAdminAudit(event, isUnmark ? 'song.unmark-played' : 'song.mark-played', {
+    targetType: 'song',
+    targetId: `batch:${updatedSongIds.length}`,
+    summary: { count: updatedSongIds.length, songIds: updatedSongIds }
   })
-
-  // 异步发送通知（同一用户多首歌曲合并为一条）
-  if (!isUnmark && updatedSongIds.length > 0) {
-    event.waitUntil(
-      createSongPlayedNotifications(updatedSongIds).catch((err) => {
-        console.error('发送歌曲已播放通知失败:', err)
-      })
-    )
-    // 群聊推送：歌曲已播放（默认关闭，噪音较大，按需在后台开启）。
-    // 批量标播放时逐首发一条，但同群同事件的合并窗口会把它们并成一条消息。
-    event.waitUntil((async () => {
-      try {
-        const played = await db.select({ title: songs.title, artist: songs.artist })
-          .from(songs).where(inArray(songs.id, updatedSongIds))
-        for (const song of played) {
-          await enqueueAstrbotGroupEvent('songPlayed', '歌曲已播放', `《${song.title}》- ${song.artist} 已播放`)
-        }
-      } catch (err: any) {
-        console.error('发送群聊已播放通知失败:', err)
-      }
-    })())
-  }
 
   const baseMessage = isUnmark ? '歌曲已成功撤回已播放状态' : '歌曲已成功标记为已播放'
 
@@ -191,7 +110,7 @@ export default defineEventHandler(async (event) => {
       skippedBySchedule > 0
         ? `${baseMessage}；另有 ${skippedBySchedule} 首歌曲排期在今天之后已跳过（广播站只能标记今天及以前排期的歌曲）`
         : baseMessage,
-    count: updatedSongsResult.length,
+    count: updatedSongIds.length,
     skipped: skippedBySchedule,
     updatedSongIds: updatedSongIds
   }

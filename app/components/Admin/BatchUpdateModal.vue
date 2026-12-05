@@ -1,5 +1,3 @@
-/* Modified by YH-Chen-Eternity on 2026-10-23 */
-
 <template>
   <Transition
     enter-active-class="transition duration-300 ease-out"
@@ -1423,7 +1421,7 @@ const parseExcelData = (jsonData) => {
     const rawUsername = getRowValue(row, columnKeys.username, ['用户名', 'username'])
     const rawName = getRowValue(row, columnKeys.name, ['姓名', 'name'])
     const rawGrade = getRowValue(row, columnKeys.grade, ['年级', 'grade'])
-    const rawClass = getRowValue(row, columnKeys.class, ['班级', 'class'])
+    const rawClass = getRowValue(row, columnKeys.class, ['班级', 'Class', 'class', '学院', 'College', 'college'])
     const rawExplicitNewUsername = getRowValue(row, columnKeys.newUsername, ['新用户名', 'new_username'])
     const username = rawUsername != null ? String(rawUsername).trim() : ''
     const name = rawName != null ? String(rawName).trim().toLowerCase() : ''
@@ -1574,32 +1572,25 @@ const parseExcelData = (jsonData) => {
 }
 
 const loadXLSX = async () => {
-  if (typeof window.XLSX !== 'undefined') return
+  return new Promise((resolve, reject) => {
+    if (typeof window.XLSX !== 'undefined') {
+      resolve()
+      return
+    }
 
-  // 锁定 0.20.2：0.18.5 存在原型污染（CVE-2023-30533）与 ReDoS（CVE-2024-22363）两个高危漏洞，
-  // SheetJS 已停止向 npm 发布新版本，官方 CDN 为唯一修复版来源（2026-10-23 安全加固）
-  const cdnUrls = [
-    'https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js',
-    'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js'
-  ]
-
-  const tryLoad = (index) =>
-    new Promise((resolve, reject) => {
-      if (index >= cdnUrls.length) {
-        reject(new Error(getNestedText('errors', 'loadXlsxFailed')))
-        return
-      }
-      const script = document.createElement('script')
-      script.src = cdnUrls[index]
-      script.onload = () => resolve()
-      script.onerror = (error) => {
-        console.error(`加载XLSX库失败(${cdnUrls[index]}):`, error)
-        tryLoad(index + 1).then(resolve, reject)
-      }
-      document.head.appendChild(script)
-    })
-
-  return tryLoad(0)
+    const script = document.createElement('script')
+    // SheetJS 官方发布源，npm 上的 xlsx 包已停更（停留在 0.18.5）
+    script.src = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js'
+    // 加载源完整性校验值，来源变更时须同步重算
+    script.crossOrigin = 'anonymous'
+    script.integrity = 'sha256-zAFRMKqFIefwiPiImOupSczcv7ON8L0Sm0S3Jzw6b0E='
+    script.onload = resolve
+    script.onerror = (error) => {
+      console.error('加载XLSX库失败:', error)
+      reject(new Error(getNestedText('errors', 'loadXlsxFailed')))
+    }
+    document.head.appendChild(script)
+  })
 }
 
 const downloadTemplate = async () => {

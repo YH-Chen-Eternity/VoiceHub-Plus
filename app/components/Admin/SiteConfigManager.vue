@@ -17,7 +17,7 @@
           <RotateCcw :size="14" /> {{ locale.reset }}
         </button>
         <button
-          :disabled="loading || saving"
+          :disabled="loading || saving || !configLoaded || !can('system-settings:write')"
           class="flex items-center gap-2 px-8 py-2 bg-primary-hover hover:bg-primary text-text-primary text-xs font-black rounded-xl shadow-lg shadow-[var(--primary-glow)] transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
           @click="saveConfig"
         >
@@ -36,9 +36,9 @@
       <p class="text-text-tertiary text-sm">{{ locale.loading }}</p>
     </div>
 
-    <div v-else class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <fieldset v-else :disabled="!can('system-settings:write') || !configLoaded" class="grid grid-cols-1 lg:grid-cols-2 gap-6">
       <!-- 基础信息 -->
-      <section :class="cardClass">
+      <section v-if="canManageSensitiveSettings" :class="cardClass">
         <h3
           class="text-sm font-black text-text-primary uppercase tracking-widest flex items-center gap-2 border-b border-border-secondary pb-4"
         >
@@ -53,6 +53,16 @@
               :placeholder="locale.siteTitlePlaceholder"
               :class="inputClass"
             />
+          </div>
+          <div v-if="canManageOrganizationLabels" class="space-y-2">
+            <p :class="labelClass">{{ locale.organizationLabel }}</p>
+            <label for="organization-label-zh" class="block text-xs text-text-secondary">{{ locale.organizationLabelZh }}</label>
+            <input id="organization-label-zh" v-model="formData.organizationLabelZh" type="text"
+              :class="inputClass" :maxlength="ORGANIZATION_LABEL_MAX_LENGTH" :placeholder="defaultOrganizationLabels.zh" />
+            <label for="organization-label-en" class="block text-xs text-text-secondary">{{ locale.organizationLabelEn }}</label>
+            <input id="organization-label-en" v-model="formData.organizationLabelEn" type="text"
+              :class="inputClass" :maxlength="ORGANIZATION_LABEL_MAX_LENGTH" :placeholder="defaultOrganizationLabels.en" />
+            <p class="text-xs text-text-tertiary">{{ locale.organizationLabelHint }}</p>
           </div>
           <div>
             <label :class="labelClass">{{ locale.icpNumber }}</label>
@@ -126,7 +136,7 @@
       </section>
 
       <!-- 视觉识别 -->
-      <section :class="cardClass">
+      <section v-if="canManageSensitiveSettings" :class="cardClass">
         <h3
           class="text-sm font-black text-text-primary uppercase tracking-widest flex items-center gap-2 border-b border-border-secondary pb-4"
         >
@@ -174,7 +184,7 @@
       </section>
 
       <!-- 主题设置 -->
-      <section v-if="isSuperAdmin" :class="cardClass">
+      <section v-if="canManageSensitiveSettings" :class="cardClass">
         <h3 class="text-sm font-black text-text-primary uppercase tracking-widest flex items-center gap-2 border-b border-border-secondary pb-4">
           <Palette :size="16" class="text-primary" /> {{ locale.themeSettings }}
         </h3>
@@ -222,6 +232,52 @@
         </div>
       </section>
 
+      <!-- 自定义样式 -->
+      <section v-if="canManageSensitiveSettings" :class="cardClass">
+        <h3
+          class="text-sm font-black text-text-primary uppercase tracking-widest flex items-center gap-2 border-b border-border-secondary pb-4"
+        >
+          <Brush :size="16" class="text-primary" /> {{ locale.customCssSection }}
+        </h3>
+        <div class="space-y-4">
+          <div class="pt-2">
+            <div
+              class="flex items-center justify-between p-3 bg-bg-primary-50 border border-border-secondary rounded-xl"
+            >
+              <div>
+                <p class="text-xs font-bold text-text-primary">{{ locale.customCssEnabled }}</p>
+                <p class="text-[10px] text-text-tertiary mt-0.5">{{ locale.customCssEnabledDesc }}</p>
+              </div>
+              <input
+                v-model="formData.customCssEnabled"
+                type="checkbox"
+                class="w-5 h-5 rounded border-border-secondary bg-bg-secondary cursor-pointer"
+              />
+            </div>
+          </div>
+          <div>
+            <label :class="labelClass">{{ locale.customCss }}</label>
+            <textarea
+              v-model="formData.customCss"
+              :rows="8"
+              :placeholder="locale.customCssPlaceholder"
+              :class="[inputClass, 'font-mono text-xs resize-y']"
+              :disabled="!formData.customCssEnabled"
+              :maxlength="CUSTOM_CSS_MAX_LENGTH"
+            />
+            <div class="flex items-start justify-between gap-3">
+              <p class="text-[10px] text-text-tertiary mt-1 leading-relaxed">{{ locale.customCssHint }}</p>
+              <p
+                class="text-[10px] font-mono shrink-0 whitespace-nowrap mt-1"
+                :class="customCssLength >= CUSTOM_CSS_MAX_LENGTH ? 'text-warning' : 'text-text-tertiary'"
+              >
+                {{ customCssLength }} / {{ CUSTOM_CSS_MAX_LENGTH }}
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- 投稿逻辑设置 -->
       <section :class="cardClass">
         <h3
@@ -258,7 +314,7 @@
             </div>
 
             <div
-              v-if="formData.enableSubmissionRemarks"
+              v-if="formData.enableSubmissionRemarks && canManageSensitiveSettings"
               class="ml-4 mr-2 mb-2 pl-4 border-l border-border-secondary space-y-2 transition-opacity"
             >
               <div
@@ -547,13 +603,23 @@
       </section>
 
       <!-- 安全与隐私设置 -->
-      <section :class="cardClass">
+      <section v-if="canManageSensitiveSettings" :class="cardClass">
         <h3
           class="text-sm font-black text-text-primary uppercase tracking-widest flex items-center gap-2 border-b border-border-secondary pb-4"
         >
           <Shield :size="16" class="text-error" /> {{ locale.securityPrivacy }}
         </h3>
         <div class="space-y-4">
+          <label class="flex items-center justify-between gap-4 p-3 rounded-xl border border-border-secondary bg-bg-primary-50">
+            <span>
+              <span class="block text-xs font-bold text-text-primary">{{ locale.broadcastEnhancedSafety }}</span>
+              <span class="block text-[10px] text-text-tertiary mt-0.5 leading-relaxed">{{ locale.broadcastEnhancedSafetyDesc }}</span>
+            </span>
+            <input type="checkbox" role="switch" :checked="formData.broadcastEnhancedSafety"
+              :disabled="!configLoaded || !can('system-settings:write')"
+              class="w-5 h-5 shrink-0 rounded border-border-secondary bg-bg-secondary cursor-pointer"
+              @click.prevent="broadcastSafetyChoice = !formData.broadcastEnhancedSafety" />
+          </label>
           <div class="rounded-xl border border-border-secondary bg-bg-primary-50">
             <div class="flex items-center justify-between p-3">
               <div class="pr-4">
@@ -949,6 +1015,7 @@
 
       <!-- 投稿须知 -->
       <section
+        v-if="canManageSensitiveSettings"
         class="lg:col-span-2 bg-bg-secondary-40 border border-border-secondary rounded-2xl p-6 space-y-6"
       >
         <div class="flex items-center justify-between border-b border-border-secondary pb-4">
@@ -997,7 +1064,7 @@
       </section>
 
       <!-- 登录条款确认 -->
-      <section class="lg:col-span-2 legal-consent-panel">
+      <section v-if="canManageSensitiveSettings" class="lg:col-span-2 legal-consent-panel">
         <div class="legal-consent-header">
           <div class="legal-consent-heading">
             <h3 class="text-sm font-black text-text-primary flex items-center gap-2"><FileText :size="16" class="text-primary" /> {{ locale.legalConsentTitle }}</h3>
@@ -1017,7 +1084,12 @@
           <div class="legal-date-field">
             <label :class="labelClass">{{ locale.legalConsentUpdatedDate }}</label>
             <div class="legal-date-input-wrap mt-2">
-              <input v-model="formData.legalConsentUpdatedDate" type="date" :class="inputClass" />
+              <AppDatePicker
+                v-model="formData.legalConsentUpdatedDate"
+                size="md"
+                rounded="xl"
+                class-name="w-full"
+              />
             </div>
             <p class="legal-setting-hint">{{ locale.legalConsentUpdatedDateHint }}</p>
           </div>
@@ -1035,8 +1107,12 @@
       </section>
 
       <!-- OAuth 第三方登录配置 -->
-      <OAuthConfigManager v-model="formData" class="lg:col-span-2" />
-    </div>
+      <OAuthConfigManager v-if="canManageSensitiveSettings" v-model="formData" class="lg:col-span-2" />
+    </fieldset>
+    <ConfirmDialog :show="broadcastSafetyChoice !== null"
+      :title="broadcastSafetyChoice ? locale.broadcastEnhancedSafetyEnable : locale.broadcastEnhancedSafetyDisable"
+      :message="broadcastSafetyChoice ? locale.broadcastEnhancedSafetyEnableWarning : locale.broadcastEnhancedSafetyDisableWarning"
+      type="warning" @close="broadcastSafetyChoice = null" @confirm="confirmBroadcastSafety" />
   </div>
 </template>
 
@@ -1055,12 +1131,15 @@ import {
   CheckCircle2,
   AlertCircle,
   Palette,
+  Brush,
   Star,
   Plus,
   CalendarRange
 } from '@lucide/vue'
 import AppSpinner from '~/components/UI/Common/AppSpinner.vue'
 import CustomSelect from '~/components/UI/Common/CustomSelect.vue'
+import ConfirmDialog from '~/components/UI/ConfirmDialog.vue'
+import AppDatePicker from '~/components/UI/Common/AppDatePicker.vue'
 import EsaCaptchaWidget from '~/components/Auth/EsaCaptchaWidget.vue'
 import { useToast } from '~/composables/useToast'
 import { joinThemeLogoUrl, splitThemeLogoUrl, useSiteConfig } from '~/composables/useSiteConfig'
@@ -1077,16 +1156,26 @@ import {
   resolveEsaCaptchaSceneId
 } from '~/utils/esaCaptcha'
 import { usePermissions } from '~/composables/usePermissions'
+import { PRIV_ORGANIZATION_LABEL } from '~/utils/admin-permissions'
+import { ORGANIZATION_LABEL_FIELDS, ORGANIZATION_LABEL_MAX_LENGTH, organizationLabels } from '~/utils/organization-labels'
 import { THEMES } from '~/composables/useTheme'
 import { stripSuperAdminOnlySettingFields } from '~/utils/settingsPermissions'
+import { CUSTOM_CSS_MAX_LENGTH, trimCustomCss } from '~/utils/custom-css-policy'
 import OAuthConfigManager from './OAuthConfigManager.vue'
 
 const { showToast: showNotification } = useToast()
 const { refreshSiteConfig, captchaEnabled, captchaProvider, esaCaptchaScenes } = useSiteConfig()
 const { siteConfig: locale, theme: themeLocale } = useLocale()
-const { isSuperAdmin } = usePermissions()
+const { can } = usePermissions()
+const canManageSensitiveSettings = computed(() => can('system-settings:secrets'))
+const canManageOrganizationLabels = computed(() => can(PRIV_ORGANIZATION_LABEL))
+const defaultOrganizationLabels = organizationLabels()
+const configLoaded = ref(false)
+const broadcastSafetyChoice = ref(null)
 const { localize: localizeServerError } = useServerErrors()
 const themeOptions = computed(() => THEMES.map((value) => ({ value, label: themeLocale.value?.[value] || value })))
+
+const customCssLength = computed(() => trimCustomCss(formData.value.customCss).length)
 
 const setDefaultTheme = (theme) => {
   formData.value.defaultTheme = theme
@@ -1360,7 +1449,10 @@ watch([esaTestSceneId, esaTestReady], () => {
 })
 
 const formData = ref({
+  broadcastEnhancedSafety: true,
   siteTitle: '',
+  organizationLabelZh: '',
+  organizationLabelEn: '',
   siteLogoUrl: '',
   schoolLogoHomeDarkUrl: '',
   schoolLogoHomeLightUrl: '',
@@ -1371,6 +1463,8 @@ const formData = ref({
   gonganNumber: '',
   statisticsCode: '',
   statisticsCodeEnabled: false,
+  customCss: '',
+  customCssEnabled: false,
   legalConsentEnabled: false,
   legalConsentDisplayMode: 'modal',
   legalConsentUpdatedDate: '',
@@ -1451,6 +1545,13 @@ const formData = ref({
   enabledThemes: [...THEMES]
 })
 
+function confirmBroadcastSafety() {
+  if (broadcastSafetyChoice.value !== null && canManageSensitiveSettings.value && can('system-settings:write')) {
+    formData.value.broadcastEnhancedSafety = broadcastSafetyChoice.value
+  }
+  broadcastSafetyChoice.value = null
+}
+
 const originalData = ref({})
 
 // 当前限额类型和值的快捷访问
@@ -1529,6 +1630,9 @@ const loadConfig = async () => {
     const schoolLogoHome = splitThemeLogoUrl(data.schoolLogoHomeUrl)
     formData.value = {
       siteTitle: data.siteTitle || '',
+      broadcastEnhancedSafety: data.broadcastEnhancedSafety !== false,
+      organizationLabelZh: data.organizationLabelZh || '',
+      organizationLabelEn: data.organizationLabelEn || '',
       siteLogoUrl: data.siteLogoUrl || '',
       schoolLogoHomeDarkUrl: schoolLogoHome.dark,
       schoolLogoHomeLightUrl: schoolLogoHome.light,
@@ -1539,6 +1643,8 @@ const loadConfig = async () => {
       gonganNumber: data.gonganNumber || '',
       statisticsCode: data.statisticsCode || '',
       statisticsCodeEnabled: !!data.statisticsCodeEnabled,
+      customCss: data.customCss || '',
+      customCssEnabled: !!data.customCssEnabled,
       legalConsentEnabled: !!data.legalConsentEnabled,
       legalConsentDisplayMode: ['modal', 'checkbox'].includes(data.legalConsentDisplayMode) ? data.legalConsentDisplayMode : 'modal',
       legalConsentUpdatedDate: data.legalConsentUpdatedDate || '',
@@ -1620,6 +1726,7 @@ const loadConfig = async () => {
     }
 
     originalData.value = JSON.parse(JSON.stringify(formData.value))
+    configLoaded.value = true
   } catch (error) {
     console.error('Failed to load site config:', error)
     showNotification(locale.value?.loadFailed || '系统设置加载失败', 'error')
@@ -1630,8 +1737,9 @@ const loadConfig = async () => {
 
 // 保存配置
 const saveConfig = async () => {
+  if (!can('system-settings:write') || !configLoaded.value) return
   try {
-    if (isSuperAdmin.value) {
+    if (canManageSensitiveSettings.value) {
       if (!formData.value.enabledThemes.includes(formData.value.defaultTheme)) {
         showNotification(locale.value?.defaultThemeMustBeEnabled || '默认主题必须处于启用状态', 'error')
         return
@@ -1646,8 +1754,11 @@ const saveConfig = async () => {
     const schoolLogoHomeLightUrl = schoolLogoHomeDarkUrl
       ? (formData.value.schoolLogoHomeLightUrl || '').trim()
       : ''
+    // 与服务端口径一致：仅在启用时提交，且提交 trim 后的值，避免刷新前显示与库不一致
+    const customCssDraft = trimCustomCss(formData.value.customCss)
     const configToSave = {
       ...formData.value,
+      ...(formData.value.customCssEnabled ? { customCss: customCssDraft } : {}),
       legalConsentDocuments: JSON.stringify(formData.value.legalConsentDocuments),
       esaCaptchaScenes: JSON.stringify(formData.value.esaCaptchaScenes),
       schoolLogoHomeUrl: joinThemeLogoUrl(
@@ -1676,7 +1787,7 @@ const saveConfig = async () => {
       globalMonthlySubmissionLimit: normalizeGlobalSubmissionLimit(
         formData.value.globalMonthlySubmissionLimit
       ),
-      ...(isSuperAdmin.value
+      ...(canManageSensitiveSettings.value
         ? {
             defaultTheme: formData.value.defaultTheme,
             enabledThemes: JSON.stringify(formData.value.enabledThemes)
@@ -1684,11 +1795,19 @@ const saveConfig = async () => {
         : {})
     }
     // 超管专属字段不提交，避免普通管理员保存整表单被接口拒绝
-    const requestPayload = isSuperAdmin.value
+    const requestPayload = canManageSensitiveSettings.value
       ? { ...configToSave }
       : stripSuperAdminOnlySettingFields(configToSave)
+    for (const field of ORGANIZATION_LABEL_FIELDS) {
+      if (!canManageOrganizationLabels.value || configToSave[field] === originalData.value?.[field]) delete requestPayload[field]
+    }
+    if (configToSave.broadcastEnhancedSafety === originalData.value?.broadcastEnhancedSafety) {
+      delete requestPayload.broadcastEnhancedSafety
+    }
     delete requestPayload.schoolLogoHomeDarkUrl
     delete requestPayload.schoolLogoHomeLightUrl
+    // 关闭开关时不提交该键：库里遗留的超限值不应让整表单被接口拒绝
+    if (!formData.value.customCssEnabled) delete requestPayload.customCss
 
     const response = await fetch('/api/admin/system-settings', {
       method: 'POST',
@@ -1721,7 +1840,11 @@ const saveConfig = async () => {
     formData.value = {
       ...formData.value,
       siteTitle: configToSave.siteTitle,
+      broadcastEnhancedSafety: savedSettings?.broadcastEnhancedSafety ?? formData.value.broadcastEnhancedSafety,
+      organizationLabelZh: savedSettings?.organizationLabelZh ?? formData.value.organizationLabelZh,
+      organizationLabelEn: savedSettings?.organizationLabelEn ?? formData.value.organizationLabelEn,
       siteLogoUrl: configToSave.siteLogoUrl,
+      ...(formData.value.customCssEnabled ? { customCss: customCssDraft } : {}),
       legalConsentUpdatedDate:
         savedSettings && typeof savedSettings.legalConsentUpdatedDate === 'string'
           ? savedSettings.legalConsentUpdatedDate
@@ -1835,29 +1958,6 @@ input[type='number'] {
 .legal-mode-option svg { width:14px; height:14px; flex:0 0 14px; }
 .legal-setting-hint { margin-top:10px; font-size:11px; line-height:1.6; }
 .legal-date-field { min-width:0; }
-.legal-date-input-wrap { position: relative; width: 100%; }
-.legal-date-input-wrap :deep(input[type="date"]) {
-  width: 100%;
-  color: var(--text-primary);
-}
-.legal-date-input-wrap :deep(input[type="date"]::-webkit-datetime-edit),
-.legal-date-input-wrap :deep(input[type="date"]::-webkit-datetime-edit-fields-wrapper),
-.legal-date-input-wrap :deep(input[type="date"]::-webkit-datetime-edit-text),
-.legal-date-input-wrap :deep(input[type="date"]::-webkit-datetime-edit-month-field),
-.legal-date-input-wrap :deep(input[type="date"]::-webkit-datetime-edit-day-field),
-.legal-date-input-wrap :deep(input[type="date"]::-webkit-datetime-edit-year-field) {
-  color: var(--text-primary);
-}
-/* 日历图标：深色主题下 UA 默认黑色图标在深色背景不可见，仅此时刷白；浅色主题保留默认黑色 */
-.legal-date-input-wrap :deep(input[type="date"]::-webkit-calendar-picker-indicator) {
-  cursor: pointer;
-  opacity: 1;
-}
-:root[data-theme='ClassicDark'] .legal-date-input-wrap :deep(input[type="date"]::-webkit-calendar-picker-indicator),
-:root[data-theme='ClassicDark'] .legal-date-input-wrap :deep(input[type="date"]::-webkit-calendar-picker-indicator:hover),
-:root[data-theme='ClassicDark'] .legal-date-input-wrap :deep(input[type="date"]:focus::-webkit-calendar-picker-indicator) {
-  filter: brightness(0) invert(1);
-}
 .legal-consent-panel > .grid { grid-template-columns:minmax(0,1fr) 240px; }
 @media (max-width:640px){.legal-consent-panel > .grid{grid-template-columns:1fr}}
 </style>

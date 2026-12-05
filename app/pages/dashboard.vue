@@ -42,14 +42,22 @@ Modified by YH-Chen on 2026-10-17
               </button>
               <h1 class="text-xl font-bold tracking-tight">{{ getPageTitle() }}</h1>
             </div>
-            <div class="flex items-center gap-4">
-              <!-- 这里可以添加顶部操作按钮 -->
-            </div>
           </header>
 
           <div
             class="flex-1 min-h-0 custom-scrollbar p-4 md:p-8 overflow-y-auto"
           >
+            <!-- 缺模块权限且非 Plus 独有页面时提示，页面码不视为模块权限 -->
+            <div
+              v-if="!activeTab || (!permissions.canUsePage(activeTab) && !(plusPagePermissions[activeTab] && permissions.can(plusPagePermissions[activeTab])))"
+              role="status"
+              class="max-w-xl mx-auto mt-16 p-8 rounded-2xl border border-border-secondary bg-bg-secondary text-center space-y-3"
+            >
+              <h2 class="text-lg font-bold">{{ activeTab ? locale.moduleUnavailable : locale.noModules }}</h2>
+              <p class="text-sm text-text-tertiary">{{ activeTab ? locale.moduleUnavailableHint : locale.noModulesHint }}</p>
+              <NuxtLink to="/" class="inline-flex px-4 py-2 rounded-lg bg-bg-tertiary text-sm text-text-secondary">{{ locale.backHome }}</NuxtLink>
+            </div>
+            <template v-else>
             <!-- 移动端返回顶部按钮 -->
             <button
               v-if="showBackToTop"
@@ -70,7 +78,7 @@ Modified by YH-Chen on 2026-10-17
 
             <!-- 审核：公开备注 -->
             <div
-              v-if="activeTab === 'review-notes' && permissions.canAccessPage('review-notes')"
+              v-if="activeTab === 'review-notes' && canOpenPage('review-notes')"
               class="animate-in fade-in slide-in-from-bottom-4 duration-500"
             >
               <LazyAdminReviewManager mode="notes" />
@@ -78,7 +86,7 @@ Modified by YH-Chen on 2026-10-17
 
             <!-- 审核：用户（注册 / 改名 / 注销） -->
             <div
-              v-if="activeTab === 'review-users' && permissions.canAccessPage('review-users')"
+              v-if="activeTab === 'review-users' && canOpenPage('review-users')"
               class="animate-in fade-in slide-in-from-bottom-4 duration-500"
             >
               <LazyAdminReviewManager mode="users" />
@@ -86,7 +94,7 @@ Modified by YH-Chen on 2026-10-17
 
             <!-- 审核：回声社区帖子 -->
             <div
-              v-if="activeTab === 'community-review' && permissions.canAccessPage('community-review')"
+              v-if="activeTab === 'community-review' && canOpenPage('community-review')"
               class="animate-in fade-in slide-in-from-bottom-4 duration-500"
             >
               <LazyAdminCommunityReview />
@@ -94,7 +102,7 @@ Modified by YH-Chen on 2026-10-17
 
             <!-- 审核：回声社区评论 -->
             <div
-              v-if="activeTab === 'community-comment-review' && permissions.canAccessPage('community-comment-review')"
+              v-if="activeTab === 'community-comment-review' && canOpenPage('community-comment-review')"
               class="animate-in fade-in slide-in-from-bottom-4 duration-500"
             >
               <LazyAdminCommunityCommentReview />
@@ -102,7 +110,7 @@ Modified by YH-Chen on 2026-10-17
 
             <!-- 回声社区：举报与申诉 -->
             <div
-              v-if="activeTab === 'community-reports' && permissions.canAccessPage('community-reports')"
+              v-if="activeTab === 'community-reports' && canOpenPage('community-reports')"
               class="animate-in fade-in slide-in-from-bottom-4 duration-500"
             >
               <LazyAdminCommunityReports />
@@ -110,7 +118,7 @@ Modified by YH-Chen on 2026-10-17
 
             <!-- 回声社区：数据看板 -->
             <div
-              v-if="activeTab === 'community-overview' && permissions.canAccessPage('community-overview')"
+              v-if="activeTab === 'community-overview' && canOpenPage('community-overview')"
               class="animate-in fade-in slide-in-from-bottom-4 duration-500"
             >
               <LazyAdminCommunityOverview />
@@ -118,7 +126,7 @@ Modified by YH-Chen on 2026-10-17
 
             <!-- 回声社区：归档记录 -->
             <div
-              v-if="activeTab === 'community-archive' && permissions.canAccessPage('community-archive')"
+              v-if="activeTab === 'community-archive' && canOpenPage('community-archive')"
               class="animate-in fade-in slide-in-from-bottom-4 duration-500"
             >
               <LazyAdminCommunityArchive />
@@ -126,7 +134,7 @@ Modified by YH-Chen on 2026-10-17
 
             <!-- 内容管理：公告栏编辑 -->
             <div
-              v-if="activeTab === 'announcement' && permissions.canAccessPage('announcement')"
+              v-if="activeTab === 'announcement' && canOpenPage('announcement')"
               class="animate-in fade-in slide-in-from-bottom-4 duration-500"
             >
               <LazyAdminAnnouncementManager />
@@ -134,7 +142,7 @@ Modified by YH-Chen on 2026-10-17
 
             <!-- 回声社区：板块管理 -->
             <div
-              v-if="activeTab === 'community-boards' && permissions.canAccessPage('community-boards')"
+              v-if="activeTab === 'community-boards' && canOpenPage('community-boards')"
               class="animate-in fade-in slide-in-from-bottom-4 duration-500"
             >
               <LazyAdminCommunityBoards />
@@ -142,7 +150,7 @@ Modified by YH-Chen on 2026-10-17
 
             <!-- 回声社区：称号管理 -->
             <div
-              v-if="activeTab === 'community-titles' && permissions.canAccessPage('community-titles')"
+              v-if="activeTab === 'community-titles' && canOpenPage('community-titles')"
               class="animate-in fade-in slide-in-from-bottom-4 duration-500"
             >
               <LazyAdminCommunityTitles />
@@ -150,7 +158,7 @@ Modified by YH-Chen on 2026-10-17
 
             <!-- 回声社区：用户与违规 -->
             <div
-              v-if="activeTab === 'community-users' && permissions.canAccessPage('community-users')"
+              v-if="activeTab === 'community-users' && canOpenPage('community-users')"
               class="animate-in fade-in slide-in-from-bottom-4 duration-500"
             >
               <LazyAdminCommunityUsers />
@@ -158,7 +166,7 @@ Modified by YH-Chen on 2026-10-17
 
             <!-- 回声社区：配置 -->
             <div
-              v-if="activeTab === 'community-settings' && permissions.canAccessPage('community-settings')"
+              v-if="activeTab === 'community-settings' && canOpenPage('community-settings')"
               class="animate-in fade-in slide-in-from-bottom-4 duration-500"
             >
               <LazyAdminCommunitySettings />
@@ -171,6 +179,9 @@ Modified by YH-Chen on 2026-10-17
             >
               <LazyAdminSongManagement />
             </div>
+
+            <!-- 播放控制 -->
+            <LazyBroadcastPlayback v-if="activeTab === 'playback' && permissions.canUsePage('playback')" />
 
             <!-- 排期管理 -->
             <div
@@ -268,6 +279,14 @@ Modified by YH-Chen on 2026-10-17
               <LazyAdminSiteConfigManager />
             </div>
 
+            <!-- 存储配置 -->
+            <div
+              v-if="activeTab === 'storage' && permissions.canAccessPage('storage')"
+              class="animate-in fade-in slide-in-from-bottom-4 duration-500"
+            >
+              <LazyAdminStorageManager />
+            </div>
+
             <!-- 音源控制 -->
             <div
               v-if="activeTab === 'music-source' && permissions.canAccessPage('music-source')"
@@ -309,7 +328,7 @@ Modified by YH-Chen on 2026-10-17
 
             <!-- 攻击日志 -->
             <div
-              v-if="activeTab === 'attack-logs' && permissions.canAccessPage('attack-logs')"
+              v-if="activeTab === 'attack-logs' && canOpenPage('attack-logs')"
               class="animate-in fade-in slide-in-from-bottom-4 duration-500"
             >
               <LazyAdminAttackLogs />
@@ -317,7 +336,7 @@ Modified by YH-Chen on 2026-10-17
 
             <!-- 边缘防护 -->
             <div
-              v-if="activeTab === 'edge-protection' && permissions.canAccessPage('edge-protection')"
+              v-if="activeTab === 'edge-protection' && canOpenPage('edge-protection')"
               class="animate-in fade-in slide-in-from-bottom-4 duration-500"
             >
               <LazyAdminEdgeProtection />
@@ -325,19 +344,36 @@ Modified by YH-Chen on 2026-10-17
 
             <!-- 运维通知 -->
             <div
-              v-if="activeTab === 'ops-notification' && permissions.canAccessPage('ops-notification')"
+              v-if="activeTab === 'ops-notification' && canOpenPage('ops-notification')"
               class="animate-in fade-in slide-in-from-bottom-4 duration-500"
             >
               <LazyAdminOpsNotification />
             </div>
 
-            <!-- 角色权限（仅超管） -->
+            <!-- 日志审计 -->
             <div
-              v-if="activeTab === 'role-permissions' && permissions.canAccessPage('role-permissions')"
+              v-if="activeTab === 'audit-log' && permissions.canAccessPage('audit-log')"
               class="animate-in fade-in slide-in-from-bottom-4 duration-500"
             >
-              <LazyAdminRolePermissions />
+              <LazyAdminAuditLogPanel />
             </div>
+
+            <!-- 日志管理 -->
+            <div
+              v-if="activeTab === 'logs' && permissions.canAccessPage('logs')"
+              class="animate-in fade-in slide-in-from-bottom-4 duration-500"
+            >
+              <LazyAdminLogManagement />
+            </div>
+
+            <!-- 权限矩阵 -->
+            <div
+              v-if="activeTab === 'permissions' && permissions.canAccessPage('permissions')"
+              class="animate-in fade-in slide-in-from-bottom-4 duration-500"
+            >
+              <LazyAdminPermissionMatrix />
+            </div>
+            </template>
           </div>
         </main>
       </div>
@@ -346,13 +382,15 @@ Modified by YH-Chen on 2026-10-17
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { Menu, ChevronUp } from '@lucide/vue'
 import { useAuth } from '~/composables/useAuth'
 import { usePermissions } from '~/composables/usePermissions'
 import { useSiteConfig } from '~/composables/useSiteConfig'
 import { useLocale } from '~/utils/locale'
 import { useScrollMemory } from '~/composables/useScrollMemory'
+
+const LazyBroadcastPlayback = defineAsyncComponent(() => import('~/components/Admin/BroadcastPlayback.vue'))
 
 // 使用站点配置
 const { siteTitle, initSiteConfig } = useSiteConfig()
@@ -367,7 +405,7 @@ definePageMeta({
 })
 
 // 响应式数据
-const activeTab = ref('overview')
+const activeTab = ref(null)
 
 // 各面板滚动位置独立记忆与恢复
 useScrollMemory(() => activeTab.value)
@@ -393,6 +431,40 @@ provide('registerBeforeNavigate', registerBeforeNavigate)
 const route = useRoute()
 let auth = null
 const permissions = usePermissions()
+
+/**
+ * Plus 独有的后台页面未登记在上游页面权限目录（ADMIN_PAGE_IDS）中，
+ * 因此按权限码判定可见性；其余页面沿用上游的页面权限判定。
+ */
+const plusPagePermissions = {
+  'review-notes': 'songs:review',
+  'review-users': 'users:approve',
+  'community-review': 'priv:admin-console',
+  'community-comment-review': 'priv:admin-console',
+  'community-reports': 'priv:admin-console',
+  'community-overview': 'priv:admin-console',
+  'community-archive': 'priv:admin-console',
+  'community-boards': 'priv:admin-console',
+  'community-titles': 'priv:admin-console',
+  'community-users': 'priv:admin-console',
+  'community-settings': 'priv:admin-console',
+  announcement: 'system-settings:write',
+  'attack-logs': 'priv:audit',
+  'edge-protection': 'priv:admin-console',
+  'ops-notification': 'notifications:write'
+}
+
+const canOpenPage = (page) => {
+  const code = plusPagePermissions[page]
+  if (code) return permissions.can(code)
+  return permissions.canAccessPage(page)
+}
+
+watch(permissions.getUserPages, (pages) => {
+  if (!pages.includes(activeTab.value)) {
+    activeTab.value = pages.find((page) => permissions.canUsePage(page)) || pages[0] || null
+  }
+}, { immediate: true })
 
 // 方法
 const getPageTitle = () => {
@@ -442,7 +514,7 @@ const handleLogout = async () => {
 
 // 导航方法
 const handleNavigate = async (tab) => {
-  if (activeTab.value === tab) return
+  if (activeTab.value === tab || !canOpenPage(tab) || tab === 'password') return
 
   // 检查是否有拦截
   for (const hook of beforeNavigateHooks.value) {

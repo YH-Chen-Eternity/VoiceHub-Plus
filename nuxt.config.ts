@@ -4,6 +4,7 @@
 import wasm from 'vite-plugin-wasm'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'url'
+import { isServerlessRuntime } from './server/utils/serverless-runtime'
 
 // 解析自定义 SEO 和 PWA 配置
 let customSeoConfig: { title?: string; shortName?: string; description?: string; logo?: string } =
@@ -76,6 +77,21 @@ const absoluteLogo =
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   compatibilityDate: '2026-01-30',
+  // 注册全局错误处理器：nitro 2.x 的错误处理链是数组，直接配置 nitro.errorHandler
+  // 会把 Nuxt 错误页处理器挤出链外（HTML 错误页回归），因此通过 nitro:init 钩子
+  // 把 server/error.ts unshift 到链首，链变为：
+  //   [server/error.ts, Nuxt 错误页处理器, nitro 默认处理器]
+  hooks: {
+    'nitro:init'(nitro) {
+      const handlers = Array.isArray(nitro.options.errorHandler)
+        ? nitro.options.errorHandler
+        : nitro.options.errorHandler
+          ? [nitro.options.errorHandler]
+          : []
+      handlers.unshift(fileURLToPath(new URL('./server/error.ts', import.meta.url)).replaceAll('\\', '/'))
+      nitro.options.errorHandler = handlers
+    }
+  },
   future: {
     compatibilityVersion: 4
   },
@@ -604,6 +620,8 @@ export default defineNuxtConfig({
       siteLogo,
       siteDescription,
       isNetlify: process.env.NETLIFY === 'true',
+      // serverless 部署探测：客户端据此跳过 SSE 长连接与高频状态上报
+      isServerless: isServerlessRuntime(),
       sentry: {
         dsn: process.env.NUXT_PUBLIC_SENTRY_DSN || frontendSentryDsnDefault,
         environment:
@@ -771,7 +789,8 @@ export default defineNuxtConfig({
     externals: {
       inline: ssrInlineLyricPackages
     },
-    timing: true,
+    // Nitro 2.14 的计时插件为嵌套入口注入错误的 ./timing.js 路径，导致服务启动失败。
+    timing: false,
     // 增加请求超时时间
     routeRules: {
       // /api/media/** 的 Cache-Control 由读取端点按每张图的可见性动态设置：
@@ -815,6 +834,11 @@ export default defineNuxtConfig({
         }
       },
       // 认证相关页面不缓存
+      '/bind/**': {
+        headers: {
+          'Cache-Control': 'no-store'
+        }
+      },
       '/login': {
         headers: {
           'Cache-Control': 'no-cache, no-store, must-revalidate',
@@ -856,7 +880,7 @@ export default defineNuxtConfig({
       ? {
           vercel: {
             functions: {
-              maxDuration: 60
+              maxDuration: 30
             }
           }
         }

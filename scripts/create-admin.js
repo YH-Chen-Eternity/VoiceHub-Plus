@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-/* Modified by YH-Chen-Eternity on 2026-10-23 */
-
 
 import { config } from 'dotenv'
 import path from 'path'
@@ -17,6 +15,26 @@ if (!process.env.DATABASE_URL) {
   process.exit(1)
 }
 
+const DEFAULT_ADMIN_PASSWORD = 'admin123'
+
+/**
+ * 仍在校验默认口令的超级管理员按临时密码对待，置首次登录强制改密标记。
+ * 无密码账号（如 OAuth 创建）与已改密账号不受影响，已标记的不重复写入。
+ */
+async function markDefaultPasswordSuperAdmins(accounts) {
+  for (const account of accounts) {
+    if (!account.password || account.forcePasswordChange) continue
+    if (!(await bcrypt.compare(DEFAULT_ADMIN_PASSWORD, account.password))) continue
+    await db
+      .update(users)
+      .set({ forcePasswordChange: true })
+      .where(eq(users.id, account.id))
+    console.warn(
+      `⚠️ 超级管理员 #${account.id}（${account.username}）仍在使用默认口令，已标记首次登录强制修改密码`
+    )
+  }
+}
+
 async function main() {
   try {
     // 检查是否已有超级管理员
@@ -24,9 +42,9 @@ async function main() {
       .select()
       .from(users)
       .where(eq(users.role, 'SUPER_ADMIN'))
-      .limit(1)
 
     if (existingSuperAdmin.length > 0) {
+      await markDefaultPasswordSuperAdmins(existingSuperAdmin)
       console.log('✅ 管理员已存在')
       return existingSuperAdmin[0]
     }
@@ -46,16 +64,8 @@ async function main() {
     }
 
     // 创建管理员
-    // 2026-10-23 安全加固：不再使用公开已知的默认密码 admin123。
-    // 必须通过环境变量 ADMIN_INITIAL_PASSWORD 显式提供初始密码，且强制首次登录改密。
-    const initialPassword = String(process.env.ADMIN_INITIAL_PASSWORD || '').trim()
-    if (initialPassword.length < 8) {
-      throw new Error(
-        '安全要求：请设置环境变量 ADMIN_INITIAL_PASSWORD（至少 8 位）作为初始管理员密码；' +
-        '脚本不再使用默认密码 admin123（该凭据已公开，等同于无鉴权）'
-      )
-    }
-    const hashedPassword = await bcrypt.hash(initialPassword, 10)
+    // 默认口令属公开信息，按临时密码对待：与后台重置密码一致，首次登录强制设置新密码
+    const hashedPassword = await bcrypt.hash(DEFAULT_ADMIN_PASSWORD, 10)
     const [admin] = await db
       .insert(users)
       .values({
@@ -90,7 +100,7 @@ async function main() {
       })
       .onConflictDoNothing()
 
-    console.log('✅ 管理员创建成功 (admin / 你设置的 ADMIN_INITIAL_PASSWORD，首次登录需改密)')
+    console.log('✅ 管理员创建成功 (admin/admin123)，首次登录需设置新密码')
     return admin
   } catch (error) {
     console.error('❌ 创建管理员失败:', error)

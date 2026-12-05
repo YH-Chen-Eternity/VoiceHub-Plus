@@ -12,8 +12,9 @@ import { schedules, songs, users } from '~/drizzle/schema'
 
 export interface AdminAuditDescriptor {
   action: string
-  target?: string | null
-  detail?: string | null
+  targetType?: string | null
+  targetId?: string | null
+  summary?: string | null
 }
 
 const LEGACY_ACTIONS: Record<string, string> = {
@@ -288,6 +289,11 @@ export function legacyActionLabel(action: string): string | null {
   return actionLabelForPath(match[1], match[2])
 }
 
+function targetTypeFromPath(pathname: string): string | null {
+  const match = pathname.match(/^\/api\/admin\/([^/]+)/)
+  return match ? match[1] : null
+}
+
 function targetFromBody(body: any): string | null {
   if (!body || typeof body !== 'object') return null
   for (const key of ['title', 'songTitle', 'name', 'username', 'value', 'target', 'email']) {
@@ -475,7 +481,8 @@ export async function describeAdminAction(
 
   return {
     action: label,
-    target: target ? clip(target, 200) : null,
-    detail: detailParts.filter(Boolean).join(' · ').slice(0, 1000)
+    targetType: targetTypeFromPath(p),
+    targetId: target ? clip(target, 200) : null,
+    summary: detailParts.filter(Boolean).join(' · ').slice(0, 1000)
   }
 }

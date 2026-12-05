@@ -15,7 +15,7 @@ import {
   requireCommunityReviewer
 } from '~~/server/utils/community'
 import { createApiError } from '~~/server/utils/apiError'
-import { writeAdminAudit } from '~~/server/utils/adminAudit'
+import { recordAdminAudit } from '~~/server/utils/admin-audit'
 import { getServerDate } from '~~/server/utils/serverTime'
 import type { CommunityReportAction } from '~~/server/utils/communityRelations'
 import {
@@ -264,10 +264,10 @@ export default defineEventHandler(async (event) => {
   const contentAuthor = summary?.author
   const authorLabel = contentAuthor ? contentAuthor.name || contentAuthor.username || `用户 #${contentAuthor.id}` : ''
 
-  await writeAdminAudit(event, {
-    action: `COMMUNITY_REPORT_${action}`,
-    target: `社区举报 #${reportId}${authorLabel ? `（作者 ${authorLabel}）` : ''}`,
-    detail: `目标：${report.targetType} #${targetId}；处理：${ACTION_LABELS[action] || action}；内容动作：${contentAction}${
+  await recordAdminAudit(event, `COMMUNITY_REPORT_${action}`, {
+    targetType: 'report',
+    targetId: `社区举报 #${reportId}${authorLabel ? `（作者 ${authorLabel}）` : ''}`,
+    summary: `目标：${report.targetType} #${targetId}；处理：${ACTION_LABELS[action] || action}；内容动作：${contentAction}${
       noteText ? `；备注：${noteText}` : ''
     }`
   })

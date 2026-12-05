@@ -10,7 +10,7 @@ import {
   requireCommunityReviewer
 } from '~~/server/utils/community'
 import { createApiError } from '~~/server/utils/apiError'
-import { writeAdminAudit } from '~~/server/utils/adminAudit'
+import { recordAdminAudit } from '~~/server/utils/admin-audit'
 import { getServerDate } from '~~/server/utils/serverTime'
 
 const MAX_BATCH = 50
@@ -345,12 +345,12 @@ export default defineEventHandler(async (event) => {
     ...new Set(updatedIds.map((id) => authorNameById.get(Number(targetMap.get(id)?.authorId ?? 0)) || null))
   ].filter(Boolean) as string[]
 
-  await writeAdminAudit(event, {
-    action: 'COMMUNITY_BATCH_REVIEW',
-    target: `社区${contentTypeLabel} #${ids.join(',')}${
+  await recordAdminAudit(event, 'COMMUNITY_BATCH_REVIEW', {
+    targetType: 'community',
+    targetId: `社区${contentTypeLabel} #${ids.join(',')}${
       auditAuthors.length ? `（作者 ${auditAuthors.slice(0, 5).join('、')}${auditAuthors.length > 5 ? ' 等' : ''}）` : ''
     }`,
-    detail: `批量${action === 'approve' ? '通过' : '驳回'} ${processed} 条${
+    summary: `批量${action === 'approve' ? '通过' : '驳回'} ${processed} 条${
       note ? `；审核说明：${note}` : ''
     }`
   })

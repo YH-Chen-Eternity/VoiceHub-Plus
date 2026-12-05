@@ -1,5 +1,3 @@
-/* Modified by YH-Chen-Eternity on 2026-10-23 */
-
 import { isIP } from 'node:net'
 import type { H3Event } from 'h3'
 import { db } from '~/drizzle/db'
@@ -11,11 +9,9 @@ import { formatIPForEmail, getClientIP } from '~~/server/utils/ip-utils'
 import { checkDistributedRateLimit } from '~~/server/utils/rateLimiter'
 import { getServerTimestamp } from '~~/server/utils/serverTime'
 import { createApiError } from '~~/server/utils/apiError'
-import { SERVER_ERROR_CODES } from '~~/server/config/constants'
-import { getOAuthBaseConfig } from '~~/server/services/oauthConfigService'
+import { resolveCaptchaSettings, isPasswordLoginCaptchaRequired } from '~~/server/services/securityService'
+import { assertRequestCaptchaPassed } from '~~/server/utils/request-captcha'
 import { publicAddress } from '~~/server/utils/music-source-plugins/network'
-import { assertPasswordTurnstile } from '~~/server/utils/password-turnstile'
-import { issueResetTicket, verifyResetTicket } from '~~/server/utils/password-reset-ticket'
 
 // 未配置 NUXT_PUBLIC_HOST 时可安全使用请求 Host 的部署特征：
 // 云平台按域名路由，伪造 Host 的请求到不了应用；局域网/回环地址的链接点击外部攻击者收不到
@@ -28,8 +24,8 @@ const isLocalOrPrivateHostname = (hostname: string) => {
   return isIP(normalized) !== 0 && !publicAddress(normalized)
 }
 
-// 重置链接的站点域名：显式配置 > 管理员配置的 OAuth 回调来源 > 本地/平台路由的请求 Host
-const resolveSiteOrigin = async (event: H3Event): Promise<string> => {
+// 重置链接的站点域名：显式配置优先，未配置时自动识别请求 Host
+const resolveSiteOrigin = (event: H3Event): string => {
   const config = useRuntimeConfig()
   if (config.public.host) {
     const protocol = config.public.host.startsWith('http')
@@ -38,14 +34,6 @@ const resolveSiteOrigin = async (event: H3Event): Promise<string> => {
         ? 'https://'
         : 'http://'
     return `${protocol}${config.public.host}`
-  }
-
-  // oauthRedirectUri 由管理员在后台配置，可用于推导可信站点来源
-  try {
-    const { redirectUriTemplate } = await getOAuthBaseConfig()
-    if (redirectUriTemplate) return new URL(redirectUriTemplate).origin
-  } catch {
-    // 配置缺失或非法时继续走请求 Host 兜底
   }
 
   const host = getRequestHost(event)
@@ -57,15 +45,9 @@ const resolveSiteOrigin = async (event: H3Event): Promise<string> => {
     }
   })()
   const platformRouted = PLATFORM_ROUTED_ENV_KEYS.some((key) => Boolean(process.env[key]))
-  // 公开域名下无法自证 Host 合法，配置缺失时拒绝发信，避免重置令牌被引导到攻击者域名
   if (!platformRouted && !isLocalOrPrivateHostname(hostname)) {
-    console.error(
-      `[forgot-password] 未配置 NUXT_PUBLIC_HOST / oauthRedirectUri，拒绝使用不可信 Host（${host}）生成重置链接`
-    )
-    throw createApiError(
-      503,
-      SERVER_ERROR_CODES.AUTH_SITE_ORIGIN_NOT_CONFIGURED,
-      '站点未配置外部地址，暂时无法发送重置邮件'
+    console.warn(
+      `[forgot-password] NUXT_PUBLIC_HOST 未配置，重置链接将使用请求 Host（${host}）；直连源站或反向代理透传客户端 Host 的部署下该值可被伪造，建议配置 NUXT_PUBLIC_HOST`
     )
   }
   return `${getRequestProtocol(event)}://${host}`
@@ -74,9 +56,9 @@ const resolveSiteOrigin = async (event: H3Event): Promise<string> => {
 export default defineEventHandler(async (event) => {
   const clientIP = getClientIP(event)
 
-  // IP 级别限流：每小时最多 20 次请求
+  // IP 级别限流：每小时最多 5 次请求
   const rateLimitKey = `forgot_password_ip:${clientIP}`
-  const limitResult = await checkDistributedRateLimit(rateLimitKey, 20, 60 * 60 * 1000)
+  const limitResult = await checkDistributedRateLimit(rateLimitKey, 5, 60 * 60 * 1000)
 
   if (!limitResult.isAllowed) {
     const waitMinutes = Math.ceil((limitResult.resetTime - getServerTimestamp()) / 60000)
@@ -84,42 +66,24 @@ export default defineEventHandler(async (event) => {
   }
 
   const body = await readBody(event)
-  const { username, email } = body || {}
-
-  // 第一步已经验过人机验证并签发票据，第二步凭票放行，避免重复核销同一个一次性 token
-  if (!verifyResetTicket(body?.ticket, username)) {
-    await assertPasswordTurnstile(body, clientIP)
-  }
+  const { username, email } = body
 
   if (!username) {
     throw createApiError(400, 'AUTH_ACCOUNT_NAME_REQUIRED', '请提供账号名')
   }
 
-  // 按用户名限流：第一步响应可区分"账号存在/不存在"（存在才返回掩码邮箱），
-  // 这是既定的两步找回 UX；按用户名维度限流使批量枚举失效（2026-10-23 安全加固：
-  // 原 IP 级限流在校园 NAT 策略下被全局旁路，等于无限制枚举）
-  const usernameKey = String(username).trim().toLowerCase()
-  if (usernameKey) {
-    const usernameLimit = await checkDistributedRateLimit(
-      `forgot_password_user:${usernameKey}`,
-      20,
-      60 * 60 * 1000
-    )
-    if (!usernameLimit.isAllowed) {
-      const waitMinutes = Math.ceil((usernameLimit.resetTime - getServerTimestamp()) / 60000)
-      throw createApiError(
-        429,
-        'AUTH_RATE_LIMITED_MINUTES',
-        `操作过于频繁，请等待 ${waitMinutes} 分钟后再试`,
-        { params: [waitMinutes] }
-      )
-    }
-  }
+  // 人机验证：图形按失败阈值触发、Turnstile/ESA 每次必验，防范账号名枚举与重置邮件轰炸
+  const captchaSettings = await resolveCaptchaSettings()
+  const needCaptcha = await isPasswordLoginCaptchaRequired(String(username), clientIP, captchaSettings)
+  await assertRequestCaptchaPassed(event, {
+    settings: captchaSettings,
+    body,
+    clientIp: clientIP,
+    purpose: 'forgot_password',
+    required: needCaptcha
+  })
 
   try {
-    // 来源解析提前到账号匹配前：配置缺失时所有请求统一 503，避免变成账号/邮箱匹配的枚举 oracle
-    const siteOrigin = await resolveSiteOrigin(event)
-
     const userResult = await db.select().from(users).where(eq(users.username, username)).limit(1)
     const user = userResult[0]
 
@@ -148,7 +112,6 @@ export default defineEventHandler(async (event) => {
         success: true,
         step: 2,
         maskedEmail,
-        ticket: issueResetTicket(username),
         message: '请输入完整的邮箱地址以验证身份'
       }
     }
@@ -163,7 +126,7 @@ export default defineEventHandler(async (event) => {
       }
       const token = JWTEnhanced.sign(payload, { expiresIn: '15m' })
 
-      const resetLink = `${siteOrigin}/reset-password?token=${token}`
+      const resetLink = `${resolveSiteOrigin(event)}/reset-password?token=${token}`
 
       const smtp = SmtpService.getInstance()
 

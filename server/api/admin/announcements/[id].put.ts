@@ -22,10 +22,6 @@ import { createApiError } from '~~/server/utils/apiError'
 import { isSafePublicUrl } from '~~/server/utils/publicUrl'
 
 export default defineEventHandler(async (event) => {
-  const user = event.context.user
-  if (!user || !['ADMIN', 'SUPER_ADMIN'].includes(user.role)) {
-    throw createApiError(403, 'COMMON_INSUFFICIENT_PERMISSION', '权限不足')
-  }
   const id = Number(event.context.params?.id || getRouterParam(event, 'id'))
   if (!Number.isInteger(id) || id <= 0) throw createApiError(400, 'COMMON_INVALID_PARAMS', '参数错误')
 

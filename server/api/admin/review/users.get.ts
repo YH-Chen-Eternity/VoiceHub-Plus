@@ -20,17 +20,11 @@
 import { desc, eq } from 'drizzle-orm'
 import { db } from '~/drizzle/db'
 import { users } from '~/drizzle/schema'
-import { createApiError } from '~~/server/utils/apiError'
 import { purgeExpiredDeletions } from '~~/server/utils/accountPurge'
 
 // 用户审核：注册待审核 + 待注销账号（顺带跑一次逾期的注销清理）
 // 注：真实姓名修改功能已于 2026-10-23 下线，不再有改名待审列表。
-export default defineEventHandler(async (event) => {
-  const user = event.context.user
-  if (!user || !['ADMIN', 'SUPER_ADMIN'].includes(user.role)) {
-    throw createApiError(403, 'COMMON_INSUFFICIENT_PERMISSION', '权限不足')
-  }
-
+export default defineEventHandler(async () => {
   const purge = await purgeExpiredDeletions()
 
   const pendingUsers = await db

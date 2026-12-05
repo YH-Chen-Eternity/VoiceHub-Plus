@@ -14,7 +14,7 @@ import { systemSettings } from '~/drizzle/schema'
 import { eq } from 'drizzle-orm'
 import { requireSuperAdmin } from '~~/server/utils/requireAdmin'
 import { createApiError } from '~~/server/utils/apiError'
-import { writeAdminAudit } from '~~/server/utils/adminAudit'
+import { recordAdminAudit } from '~~/server/utils/admin-audit'
 import { setHeader } from 'h3'
 import { CONFIGURABLE_ROLES, ROLE_PAGES_SCHEMA_VERSION, sanitizeRolePages, type RolePagesConfig } from '~~/types/rolePages'
 import { invalidateRolePagesCache } from '~~/server/utils/rolePagesSettings'
@@ -82,9 +82,9 @@ export default defineEventHandler(async (event) => {
   // 登录/verify 读取走 60s 缓存，保存后立即失效保证配置即时生效
   invalidateRolePagesCache()
 
-  await writeAdminAudit(event, {
-    action: 'ROLE_PAGES_UPDATE',
-    detail: JSON.stringify({ roles: Object.keys(sanitizedIncoming), changes })
+  await recordAdminAudit(event, 'ROLE_PAGES_UPDATE', {
+    targetType: 'settings',
+    summary: JSON.stringify({ roles: Object.keys(sanitizedIncoming), changes })
   })
 
   return { rolePages: updated[0]?.rolePages ?? merged }

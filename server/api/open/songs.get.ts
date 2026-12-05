@@ -1,13 +1,16 @@
 import { createError, defineEventHandler, getQuery } from 'h3'
 import { db } from '~/drizzle/db'
-import { playTimes, schedules, songs, users, votes } from '~/drizzle/schema'
+import { playTimes, schedules, songs, systemSettings, users, votes } from '~/drizzle/schema'
 import { and, asc, count, desc, eq, inArray, like, or } from 'drizzle-orm'
 import { formatDateTime } from '~/utils/timeUtils'
 import {
   buildNameToUsersMap,
   formatDisambiguatedNameFromMap
 } from '~~/server/utils/userDisplayName'
-import { applySubmissionAnonymity, type MaskableSong } from '~~/server/utils/studentMask'
+import { applySubmissionAnonymity, maskSongInfo, type MaskableSong } from '~~/server/utils/studentMask'
+import { getServerDate } from '~~/server/utils/serverTime'
+import { loadSongStorageConfig } from '~~/server/utils/storage/settings'
+import { songStoragePlayback } from '~~/server/utils/storage/song-storage'
 
 export default defineEventHandler(async (event) => {
   try {
@@ -81,6 +84,7 @@ export default defineEventHandler(async (event) => {
         updatedAt: songs.updatedAt,
         cover: songs.cover,
         playUrl: songs.playUrl,
+        storageKey: songs.storageKey,
         musicPlatform: songs.musicPlatform,
         musicId: songs.musicId,
         durationSeconds: songs.durationSeconds,
@@ -167,6 +171,9 @@ export default defineEventHandler(async (event) => {
     // 仅在读用户参与重名统计
     const nameToUsers = buildNameToUsersMap(allUsers)
 
+    const storageConfig = await loadSongStorageConfig()
+    const storageNow = getServerDate()
+
     // 转换数据格式
     let formattedSongs = songsData.map((song) => {
       // 投稿人姓名按在读同名用户做消歧
@@ -192,7 +199,7 @@ export default defineEventHandler(async (event) => {
         musicPlatform: song.musicPlatform || null,
         musicId: song.musicId || null,
         durationSeconds: song.durationSeconds || null,
-        playUrl: song.playUrl || null,
+        ...songStoragePlayback({ playUrl: song.playUrl, storageKey: song.storageKey }, storageConfig, storageNow),
         preferredPlayTimeId: song.preferredPlayTimeId,
         submissionAnonymous: song.submissionAnonymous === true
       }
@@ -215,7 +222,16 @@ export default defineEventHandler(async (event) => {
     })
 
     // 匿名投稿：开放 API 与站点对外展示保持一致，不返回真实投稿人
-    applySubmissionAnonymity(formattedSongs as MaskableSong[], null)
+    const [settings] = await db
+      .select({ hideStudentInfo: systemSettings.hideStudentInfo })
+      .from(systemSettings)
+      .limit(1)
+    if (settings?.hideStudentInfo !== false) {
+      formattedSongs.forEach((song) => maskSongInfo(song))
+    }
+
+    // 匿名投稿不把投稿人置空，由 studentMask 回填「匿名投稿」文案
+    applySubmissionAnonymity(formattedSongs as MaskableSong[], { event })
 
     // 如果需要按排期状态筛选
     if (scheduled === 'true') {

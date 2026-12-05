@@ -8,12 +8,8 @@
 
 import { getMethod, getRequestHeader, getRequestURL, readBody } from 'h3'
 import { createApiError } from '~~/server/utils/apiError'
-import {
-  captureAdminAuditContext,
-  writeAdminAuditRecord,
-  type AdminAuditPayload
-} from '~~/server/utils/adminAudit'
-import { describeAdminAction, isAuditedGetPath } from '~~/server/utils/adminAuditCatalog'
+import { recordAdminAudit } from '~~/server/utils/admin-audit'
+import { describeAdminAction, isAuditedGetPath, type AdminAuditDescriptor } from '~~/server/utils/adminAuditCatalog'
 import { getRolePagesCached } from '~~/server/utils/rolePagesSettings'
 import { ADMIN_PAGE_ROUTES, CONFIGURABLE_ROLES, resolveEffectivePages, type ConfigurableRole } from '~~/types/rolePages'
 
@@ -136,20 +132,23 @@ export default defineEventHandler(async (event) => {
   if (!mutating && !isAuditedGetPath(method, lower)) return
 
   const body = mutating ? await readAuditBody(event) : null
-  let payload: AdminAuditPayload
+  let payload: AdminAuditDescriptor
   try {
     payload = await describeAdminAction(method, pathname, body)
   } catch (error: any) {
     console.error('[admin-audit] 生成动作描述失败:', error)
-    payload = { action: `${method} ${lower}`, target: null, detail: `${method} ${lower}` }
+    payload = { action: `${method} ${lower}`, targetType: null, targetId: null, summary: `${method} ${lower}` }
   }
 
   // 记录发生在响应完成后，只保留真正执行成功的操作；失败请求由 LoginAttempt / 运行日志覆盖
-  const context = captureAdminAuditContext(event)
   const finalize = () => {
     const status = event.node?.res?.statusCode || 200
     if (status >= 400) return
-    void writeAdminAuditRecord(context, payload)
+    void recordAdminAudit(event, payload.action, {
+      targetType: payload.targetType ?? undefined,
+      targetId: payload.targetId ?? undefined,
+      summary: payload.summary ?? undefined
+    })
   }
   const response = event.node?.res
   if (response && typeof response.once === 'function') {

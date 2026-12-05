@@ -16,13 +16,10 @@ import { db } from '~/drizzle/db'
 import { users } from '~/drizzle/schema'
 import { createApiError } from '~~/server/utils/apiError'
 import { createSystemNotification } from '~~/server/services/notificationService'
-import { writeAdminAudit } from '~~/server/utils/adminAudit'
+import { recordAdminAudit } from '~~/server/utils/admin-audit'
 
 export default defineEventHandler(async (event) => {
   const operator = event.context.user
-  if (!operator || !['ADMIN', 'SUPER_ADMIN'].includes(operator.role)) {
-    throw createApiError(403, 'AUTH_FORBIDDEN', '没有权限执行该操作')
-  }
 
   const targetId = Number.parseInt(String(event.context.params?.id || ''), 10)
   if (!Number.isInteger(targetId) || targetId <= 0) {
@@ -89,10 +86,10 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  await writeAdminAudit(event, {
-    action: 'USER_FORCE_UPDATE',
-    target: `#${target.id} ${target.name || target.username}`,
-    detail: items.length > 0 ? `要求更新：${items.join('、')}` : '已取消强制更新要求'
+  await recordAdminAudit(event, 'USER_FORCE_UPDATE', {
+    targetType: 'user',
+    targetId: `#${target.id} ${target.name || target.username}`,
+    summary: items.length > 0 ? `要求更新：${items.join('、')}` : '已取消强制更新要求'
   })
 
   return {

@@ -1,5 +1,3 @@
-/* Modified by YH-Chen-Eternity on 2026-10-23 */
-
 <template>
   <div class="auth-layout">
     <div class="auth-main">
@@ -60,6 +58,38 @@
             </div>
           </div>
 
+          <div
+            v-show="showCaptcha"
+            class="form-group"
+            :class="{ 'esa-captcha-mount': captchaProvider === 'esa' && esaSceneId }"
+          >
+            <TurnstileWidget
+              v-if="captchaProvider === 'turnstile'"
+              ref="turnstileRef"
+              v-model="turnstileToken"
+            />
+            <EsaCaptchaWidget
+              v-else-if="captchaProvider === 'esa' && esaSceneId"
+              :key="esaSceneId"
+              ref="esaCaptchaRef"
+              v-model="esaVerifyParam"
+              :scene-id="esaSceneId"
+              :button-selector="esaButtonSelector"
+              @verified="handleSubmit"
+              @load-error="handleEsaCaptchaLoadError"
+            />
+            <!-- ESA 已启用但当前接口与域名解析不到场景 ID，不能回落成图形验证码 -->
+            <p v-else-if="captchaProvider === 'esa'" class="esa-scene-hint">
+              {{ captchaLocale.esaCaptchaSceneMissing }}
+            </p>
+            <CaptchaInput
+              v-else
+              ref="captchaRef"
+              v-model="captchaInput"
+              @update:captchaId="captchaId = $event"
+            />
+          </div>
+
           <div v-if="error" class="error-container">
             <svg class="error-icon" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <circle cx="12" cy="12" r="10" />
@@ -69,12 +99,7 @@
             <span class="error-message">{{ error }}</span>
           </div>
 
-          <!-- 第一步验完即签发票据，第二步凭票通行，避免同一个一次性 token 被核销两次。
-               控件只在配置就绪时挂载一次，步骤切换用 v-show 隐藏而不卸载：
-               反复销毁会让 Cloudflare 侧 widget 失联（300010），重渲染也更容易失败 -->
-          <TurnstileWidget v-if="showTurnstile" v-show="step === 1" ref="turnstileRef" v-model="turnstileToken" />
-
-          <button :disabled="loading" class="submit-btn" type="submit">
+          <button id="forgot-password-submit-button" :disabled="loading" class="submit-btn" type="submit">
             <svg v-if="loading" class="loading-spinner" viewBox="0 0 24 24">
               <circle cx="12" cy="12" fill="none" r="10" stroke="currentColor" stroke-dasharray="31.416" stroke-dashoffset="31.416" stroke-linecap="round" stroke-width="2">
                 <animate attributeName="stroke-dasharray" dur="2s" repeatCount="indefinite" values="0 31.416;15.708 15.708;0 31.416"/>
@@ -86,7 +111,7 @@
           </button>
           
           <div class="form-footer">
-            <button v-if="step === 2" type="button" @click="goBack" class="back-link mr-4" style="background: none; border: none; cursor: pointer;">
+            <button v-if="step === 2" type="button" @click="step = 1; error = '';" class="back-link mr-4" style="background: none; border: none; cursor: pointer;">
               {{ locale.previousStep }}
             </button>
             <NuxtLink to="/login" class="back-link">{{ locale.backLogin }}</NuxtLink>
@@ -100,13 +125,18 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed, watch, nextTick } from 'vue'
-import TurnstileWidget from '~/components/Auth/TurnstileWidget.vue'
+import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useLocale } from '~/utils/locale'
+import CaptchaInput from '~/components/Auth/CaptchaInput.vue'
+import TurnstileWidget from '~/components/Auth/TurnstileWidget.vue'
+import EsaCaptchaWidget from '~/components/Auth/EsaCaptchaWidget.vue'
+import { ESA_CAPTCHA_VERIFY_HEADER, ESA_CAPTCHA_PASS_HEADER, getEsaCaptchaRejectCode, resolveEsaCaptchaSceneId } from '~/utils/esaCaptcha'
 
-const { siteTitle, initSiteConfig, captchaEnabled, captchaProvider, turnstileSiteKey } = useSiteConfig()
-const { pages } = useLocale()
+const { siteTitle, initSiteConfig, captchaEnabled, captchaProvider, captchaMaxFailures, esaCaptchaScenes } = useSiteConfig()
+const { pages, auth } = useLocale()
 const locale = computed(() => pages.value?.forgotPassword || {})
+// 复用登录表单已有人机验证文案键，中英自动对齐
+const captchaLocale = computed(() => auth.value?.loginForm || {})
 
 const username = ref('')
 const email = ref('')
@@ -116,17 +146,116 @@ const success = ref(false)
 const successMessage = ref('')
 const step = ref(1)
 const maskedEmail = ref('')
-const turnstileToken = ref('')
-const resetTicket = ref('')
-const waitingCaptcha = ref(false)
-const turnstileRef = ref<{ getToken?: () => string; reset?: () => void; isReady?: () => boolean } | null>(null)
-
-const showTurnstile = computed(
-  () => captchaEnabled.value && captchaProvider.value === 'turnstile' && !!turnstileSiteKey.value
-)
 
 // 服务端错误统一通过错误码本地化，成功文案直接取本地化整句
-const { localize: localizeServerError, extractErrorCode } = useServerErrors()
+const { localize: localizeServerError } = useServerErrors()
+
+// 人机验证：复用三 providers 组件
+const captchaId = ref('')
+const captchaInput = ref('')
+const captchaRef = ref(null)
+const turnstileToken = ref('')
+const turnstileRef = ref(null)
+const esaVerifyParam = ref('')
+const esaPassToken = ref('')
+const esaCaptchaRef = ref(null)
+const isGraphicCaptchaRequired = ref(false)
+const esaButtonSelector = '#forgot-password-submit-button'
+
+// 场景按当前域名解析（统一走公共验证接口），SSR 阶段无域名只能命中「任意域名」规则
+const esaSceneId = computed(() =>
+  resolveEsaCaptchaSceneId(
+    esaCaptchaScenes.value,
+    'common',
+    import.meta.client ? window.location.hostname : ''
+  )
+)
+
+// 显示判据：ESA 无场景 ID 视为未开启；图形按阈值/预检；Turnstile/ESA 每次必验
+const showCaptcha = computed(() => {
+  if (captchaProvider.value === 'esa' && !esaSceneId.value) return false
+  if (!captchaEnabled.value) return false
+  if (isGraphicCaptchaRequired.value) return true
+  if (captchaProvider.value === 'graphic' && captchaMaxFailures.value === 0) return true
+  return captchaProvider.value === 'turnstile' || captchaProvider.value === 'esa'
+})
+
+// 预检：输入账号名后查询服务端是否已要求图形验证码，刷新后无需先被 400 拒绝一次
+let captchaPrecheckTimer = null
+const precheckCaptchaRequired = () => {
+  if (!captchaEnabled.value || captchaProvider.value !== 'graphic') return
+  if (captchaMaxFailures.value === 0 || isGraphicCaptchaRequired.value) return
+  const name = username.value.trim()
+  if (!name) return
+  $fetch('/api/auth/captcha-required', { query: { username: name } })
+    .then((res) => {
+      if (res?.captchaRequired) isGraphicCaptchaRequired.value = true
+    })
+    .catch(() => {})
+}
+watch(username, () => {
+  clearTimeout(captchaPrecheckTimer)
+  captchaPrecheckTimer = setTimeout(precheckCaptchaRequired, 400)
+})
+onUnmounted(() => clearTimeout(captchaPrecheckTimer))
+
+// ESA SDK 脚本加载失败时给出提示而非静默无响应
+const handleEsaCaptchaLoadError = () => {
+  error.value = captchaLocale.value.esaCaptchaLoadFailed || '人机验证组件加载失败，请刷新页面重试'
+}
+
+// 请求被 ESA 边缘拦截时源站收不到请求，按响应头原因码提示
+const applyEsaCaptchaRejectError = (err) => {
+  const code = getEsaCaptchaRejectCode(err)
+  if (!code) return false
+  const reason = captchaLocale.value.esaVerifyCodes?.[code]
+  error.value = reason
+    ? formatLocale(
+        captchaLocale.value.esaVerifyFailedWithReason || '人机验证未通过：{0}（原因码 {1}），请重试或联系管理员',
+        reason,
+        code
+      )
+    : formatLocale(captchaLocale.value.esaVerifyFailed || '人机验证未通过（原因码 {0}），请重试或联系管理员', code)
+  return true
+}
+
+// ESA 必须先取得验签参数（一次性有效，由按钮触发弹窗后经 verified 回调再次进入）
+const ensureEsaCaptchaVerified = () => {
+  if (!showCaptcha.value || captchaProvider.value !== 'esa') return true
+  return !!esaVerifyParam.value
+}
+
+// 用一次性验签参数向公共验证接口换取短期通过凭证；找回密码分两步，每次提交都重新换取
+const ensureEsaPassToken = async () => {
+  if (!showCaptcha.value || captchaProvider.value !== 'esa') return true
+  try {
+    const res = await $fetch('/api/captcha/verify', {
+      method: 'POST',
+      headers: { [ESA_CAPTCHA_VERIFY_HEADER]: esaVerifyParam.value },
+      body: { purpose: 'forgot_password' }
+    })
+    esaPassToken.value = res?.required && res?.passToken ? res.passToken : ''
+    return true
+  } catch (err) {
+    if (!applyEsaCaptchaRejectError(err)) {
+      error.value = localizeServerError(err, locale.value.requestFailed)
+    }
+    esaCaptchaRef.value?.reset?.()
+    return false
+  }
+}
+
+// 一次验证仅服务一步提交，进入下一步或失败后清空一次性参数并按需刷新
+const refreshCaptcha = () => {
+  esaVerifyParam.value = ''
+  esaPassToken.value = ''
+  if (!showCaptcha.value) return
+  nextTick(() => {
+    if (captchaProvider.value === 'turnstile') turnstileRef.value?.reset?.()
+    else if (captchaProvider.value === 'esa') esaCaptchaRef.value?.reset?.()
+    else if (captchaProvider.value === 'graphic') captchaRef.value?.refreshCaptcha?.()
+  })
+}
 
 useHead({
   title: () => siteTitle.value ? `${locale.value.title} | ${siteTitle.value}` : locale.value.title
@@ -136,47 +265,7 @@ onMounted(async () => {
   await initSiteConfig()
 })
 
-const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
-
-/**
- * 取一个可用的人机验证 token。
- * Cloudflare 校验完成到 callback 触发之间有几百毫秒到几秒的延迟，用户手快时
- * v-model 还是空的，直接把空 token 发出去就会被服务端判成「未完成人机验证」。
- * 这里先主动向控件取，取不到再短轮询等待，避免把空 token 发出去。
- */
-async function waitTurnstileToken(maxWaitMs = 8000, intervalMs = 300): Promise<string> {
-  if (!showTurnstile.value) return ''
-
-  const read = () => turnstileToken.value || turnstileRef.value?.getToken?.() || ''
-
-  const first = read()
-  if (first) return first
-
-  const deadline = Date.now() + maxWaitMs
-  while (Date.now() < deadline) {
-    await sleep(intervalMs)
-    const token = read()
-    if (token) return token
-  }
-  return ''
-}
-
-// token 到位后清掉「验证还在进行」这类临时提示，避免控件显示成功、页面还挂着报错；
-// 若这次点击因为等超时被挂起，token 一到就自动续跑，用户不用再点一次
-watch(turnstileToken, (token) => {
-  if (!token) return
-  const waiting = locale.value.captchaWaiting
-  if (waiting && error.value === waiting) error.value = ''
-  if (waitingCaptcha.value && !loading.value && step.value === 1) {
-    waitingCaptcha.value = false
-    handleSubmit()
-  }
-})
-
 const handleSubmit = async () => {
-  // Turnstile token 一次性，连点会让第二次请求拿到「已核销」而误报失败
-  if (loading.value) return
-  waitingCaptcha.value = false
   if (step.value === 1) {
     if (!username.value) {
       error.value = locale.value.usernameRequired
@@ -189,46 +278,43 @@ const handleSubmit = async () => {
     }
   }
 
+  // ESA：提交按钮先触发 SDK 弹窗，验证通过回调再次进入此处；未取得验签参数前不发起请求
+  if (!ensureEsaCaptchaVerified()) return
+
   loading.value = true
   error.value = ''
 
   try {
-    // 只有第一步需要人机验证；第二步凭第一步签发的票据放行
-    const token = step.value === 1 ? await waitTurnstileToken() : ''
-    if (step.value === 1 && showTurnstile.value && !token) {
-      // 等待超时仍未拿到 token：控件已渲染说明只是还没验完，挂起等 token 到了自动续跑；
-      // 未渲染则是脚本/网络问题，重置控件并提示刷新
-      if (turnstileRef.value?.isReady?.()) {
-        waitingCaptcha.value = true
-        error.value = locale.value.captchaWaiting || '人机验证还在进行，请稍候再试'
-      } else {
-        turnstileRef.value?.reset?.()
-        error.value = locale.value.captchaFailed || '人机验证加载失败，请刷新页面后重试'
-      }
-      return
-    }
+    const body = step.value === 1
+      ? { username: username.value }
+      : { username: username.value, email: email.value }
 
-    const body = {
-      username: username.value,
-      ...(step.value === 2 ? { email: email.value } : {}),
-      ...(step.value === 2 && resetTicket.value ? { ticket: resetTicket.value } : {}),
-      turnstileToken: token
+    // 图形/Turnstile 走请求体，ESA 走换取到的短期通过凭证请求头
+    const headers = {}
+    if (showCaptcha.value) {
+      if (captchaProvider.value === 'turnstile') {
+        body.turnstileToken = turnstileToken.value
+      } else if (captchaProvider.value === 'esa') {
+        if (!(await ensureEsaPassToken())) return
+        if (esaPassToken.value) headers[ESA_CAPTCHA_PASS_HEADER] = esaPassToken.value
+      } else {
+        body.captchaId = captchaId.value
+        body.captchaInput = captchaInput.value.trim()
+      }
     }
 
     const response = await $fetch('/api/auth/forgot-password', {
       method: 'POST',
-      body
+      body,
+      headers
     })
 
     if (response.success) {
       if (response.step === 2) {
-        // 进入补全邮箱步骤：token 已在服务端核销，清掉引用；控件保持挂载不重建，
-        // 等退回第一步时再 reset 换新，避免反复销毁/渲染验证码控件
+        // 进入补全邮箱步骤，下一步需重新验证
         step.value = 2
         maskedEmail.value = response.maskedEmail || ''
-        resetTicket.value = response.ticket || ''
-        waitingCaptcha.value = false
-        turnstileToken.value = ''
+        refreshCaptcha()
       } else if (response.step === 3) {
         // 成功发送邮件
         success.value = true
@@ -236,29 +322,16 @@ const handleSubmit = async () => {
       }
     }
   } catch (err) {
-    const code = extractErrorCode(err) || ''
-    if (step.value === 2 && (code === 'AUTH_CAPTCHA_REQUIRED' || code === 'AUTH_CAPTCHA_FAILED_OR_EXPIRED')) {
-      // 票据过期或失效：回到第一步重新走人机验证，避免卡在没有验证码控件的第二步
-      step.value = 1
-      resetTicket.value = ''
-      maskedEmail.value = ''
-    }
     error.value = localizeServerError(err, locale.value.requestFailed)
-    turnstileToken.value = ''
-    // 与登录页一致：失败后换一张新验证，避免拿已核销的 token 再提交
-    await nextTick()
-    turnstileRef.value?.reset?.()
+    applyEsaCaptchaRejectError(err)
+
+    const innerData = err.data?.data
+    // 后端要求验证码时显示验证区域（图形验证码场景）
+    if (innerData?.captchaRequired) isGraphicCaptchaRequired.value = true
+    refreshCaptcha()
   } finally {
     loading.value = false
   }
-}
-const goBack = () => {
-  step.value = 1
-  error.value = ''
-  resetTicket.value = ''
-  maskedEmail.value = ''
-  turnstileToken.value = ''
-  turnstileRef.value?.reset?.()
 }
 </script>
 
@@ -480,6 +553,18 @@ const goBack = () => {
 .loading-spinner {
   width: 20px;
   height: 20px;
+}
+
+/* ESA 为弹窗形态，挂载点没有可见内容；移出布局避免在表单里占出一段空白 */
+.esa-captcha-mount {
+  position: absolute;
+}
+
+/* ESA 已启用但场景 ID 缺失时的提示 */
+.esa-scene-hint {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--error);
 }
 
 .form-footer {

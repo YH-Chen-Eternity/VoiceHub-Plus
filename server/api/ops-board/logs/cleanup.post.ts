@@ -3,7 +3,7 @@
  *
  * body: { days: number (1~3650), dryRun: boolean }
  *   - dryRun 預設 true（安全預設），僅回傳將刪除的列數，不寫入。
- *   - 實刪範圍：AttackLog / LoginAttempt / AdminAuditLog 的 createdAt < now - days。
+ *   - 實刪範圍：AttackLog / LoginAttempt / admin_audit_logs 的 createdAt < now - days。
  *   - 雷池攻擊日誌位於外部 mgt 庫：本看板對外部庫純唯讀，只回傳
  *     safelineCleanup:'manual' 提示至雷池 UI 處理，絕不寫外部庫。
  */
@@ -13,7 +13,7 @@ import { db } from '~/drizzle/db'
 import { attackLogs, loginAttempts, adminAuditLogs } from '~/drizzle/schema'
 import { requireSuperAdmin } from '~~/server/utils/requireAdmin'
 import { createApiError } from '~~/server/utils/apiError'
-import { writeAdminAudit } from '~~/server/utils/adminAudit'
+import { recordAdminAudit } from '~~/server/utils/admin-audit'
 import { safeQuery, setOpsBoardNoStore } from '../_shared'
 
 // 三張表都有 createdAt 欄位；以 any 承接可避開 union 表型別的泛型衝突，
@@ -21,7 +21,7 @@ import { safeQuery, setOpsBoardNoStore } from '../_shared'
 const TARGETS: { key: string; label: string; table: any }[] = [
   { key: 'attackLogs', label: 'AttackLog', table: attackLogs },
   { key: 'loginAttempts', label: 'LoginAttempt', table: loginAttempts },
-  { key: 'adminAuditLogs', label: 'AdminAuditLog', table: adminAuditLogs }
+  { key: 'adminAuditLogs', label: 'admin_audit_logs', table: adminAuditLogs }
 ]
 
 async function countBefore(table: any, cutoff: Date): Promise<number> {
@@ -83,7 +83,11 @@ export default defineEventHandler(async (event) => {
     total,
     deleted
   })
-  await writeAdminAudit(event, { action, target: 'ops-board/logs', detail })
+  await recordAdminAudit(event, action, {
+    targetType: 'logs',
+    targetId: 'ops-board/logs',
+    summary: detail
+  })
   console.info(
     '[ops-board][audit]',
     JSON.stringify({ action, at: new Date().toISOString(), days, dryRun, counts, total })

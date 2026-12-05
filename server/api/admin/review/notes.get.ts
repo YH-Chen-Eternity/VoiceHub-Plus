@@ -18,16 +18,10 @@
 import { desc, eq, inArray } from 'drizzle-orm'
 import { db } from '~/drizzle/db'
 import { songReplayRequests, songs, users } from '~/drizzle/schema'
-import { createApiError } from '~~/server/utils/apiError'
 import { SUBMISSION_NOTE_STATUS } from '~~/server/config/constants'
 
 // 公开备注审核：待审= submissionNotePublicStatus = 'PENDING'
-export default defineEventHandler(async (event) => {
-  const user = event.context.user
-  if (!user || !['ADMIN', 'SUPER_ADMIN'].includes(user.role)) {
-    throw createApiError(403, 'COMMON_INSUFFICIENT_PERMISSION', '权限不足')
-  }
-
+export default defineEventHandler(async () => {
   const songRows = await db
     .select({
       id: songs.id,

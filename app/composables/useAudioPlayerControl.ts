@@ -13,13 +13,17 @@ const VOLUME_STORAGE_KEY = 'voicehub_player_volume'
 
 const clampVolume = (value: number): number => Math.max(0, Math.min(1, value))
 
+/** 响度幂指数：听感每降 10 dB 响度减半，半分位约 -10 dB */
+const VOLUME_LOUDNESS_EXPONENT = 1.66
+
 /** 将感知音量位置转换为线性增益 */
 export const volumePositionToGain = (position: number): number =>
-  Math.max(0, Math.min(1, position)) ** 3
+  // 位置按 1% 取整，避免步进累积的浮点尾差在静音附近留下极小增益
+  (Math.round(clampVolume(position) * 100) / 100) ** VOLUME_LOUDNESS_EXPONENT
 
 /** 将线性增益转换为感知音量位置，保留已有存档的实际响度 */
 export const volumeGainToPosition = (gain: number): number =>
-  Math.cbrt(Math.max(0, Math.min(1, gain)))
+  clampVolume(gain) ** (1 / VOLUME_LOUDNESS_EXPONENT)
 
 const readStoredVolume = (): number => {
   if (!import.meta.client) return 1
@@ -206,7 +210,7 @@ export const useAudioPlayerControl = () => {
     if (!globalAudioPlayer.getPlayingStatus().value) {
       const current = globalAudioPlayer.getCurrentSong().value
       if (current) {
-        globalAudioPlayer.playSong(current)
+        globalAudioPlayer.resumeSong()
       }
     }
   }
@@ -269,7 +273,11 @@ export const useAudioPlayerControl = () => {
         songInfo = songUrlOrSong
 
         // 优先检查是否已有直接的播放URL
-        if (songUrlOrSong.musicUrl) {
+        if (songUrlOrSong.audioSource === 'storage') {
+          const { resolveStoragePlayback } = await import('~/utils/storage-playback')
+          songUrl = await resolveStoragePlayback(songUrlOrSong)
+          songUrlOrSong.musicUrl = songUrl
+        } else if (songUrlOrSong.musicUrl) {
           songUrl = songUrlOrSong.musicUrl
 
           // 清理URL中的反引号和空格（特别是网易云备用源）
@@ -387,9 +395,16 @@ export const useAudioPlayerControl = () => {
     // 标记用户已交互
     hasUserInteracted.value = true
 
+    if (globalAudioPlayer.scheduleWaiting.value) {
+      globalAudioPlayer.pauseSong()
+      return true
+    }
     if (isPlaying.value) {
+      globalAudioPlayer.pauseSong()
       return pause()
     } else {
+      if (globalAudioPlayer.scheduleFinished.value) return globalAudioPlayer.resumeSong()
+      globalAudioPlayer.resumeSong()
       return await play()
     }
   }
@@ -734,6 +749,10 @@ export const useAudioPlayerControl = () => {
   }
 
   const onEnded = () => {
+    if (globalAudioPlayer.handleScheduleEnded(playMode.value)) {
+      isPlaying.value = false
+      return
+    }
     // 根据播放模式处理播放结束事件
     if (playMode.value === 'loopOne') {
       // 单曲循环：重新播放当前歌曲

@@ -33,7 +33,7 @@ export default defineEventHandler(async (event) => {
       .orderBy(sql`${loginAttempts.createdAt} desc`)
       .limit(2000),
     db
-      .select({ username: adminAuditLogs.actorName, ip: adminAuditLogs.ip, ua: adminAuditLogs.userAgent, at: adminAuditLogs.createdAt })
+      .select({ username: adminAuditLogs.actorName, ip: adminAuditLogs.ipAddress, ua: adminAuditLogs.userAgent, at: adminAuditLogs.createdAt })
       .from(adminAuditLogs)
       .where(gte(adminAuditLogs.createdAt, since))
       .orderBy(sql`${adminAuditLogs.createdAt} desc`)

@@ -4,19 +4,22 @@ import { execSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 /**
  * 系统看板工具纯函数测试。
- * Node 24 类型剥离无法解析 ~~/* 别名，统一通过子进程 npx tsx 执行 TS 脚本；
+ * Node 24 类型剥离无法解析 ~~/* 别名，统一通过子进程调用仓库内 tsx 执行 TS 脚本；
  * 脚本以临时文件形式放在仓库根目录执行，保证 './server/…' 相对导入可解析，
  * 命令行不传递多行代码（Windows cmd 下引号内换行会截断命令）。
  */
+
+const tsxBin = fileURLToPath(new URL('../../node_modules/.bin/tsx', import.meta.url))
 
 function runTsx(code: string): string {
   const file = join(process.cwd(), `.system-board-test-${randomUUID()}.ts`)
   writeFileSync(file, code, 'utf-8')
   try {
-    const raw = execSync(`npx tsx "${file}"`, {
+    const raw = execSync(`"${tsxBin}" "${file}"`, {
       cwd: process.cwd(),
       encoding: 'utf-8',
       stdio: ['pipe', 'pipe', 'pipe'],

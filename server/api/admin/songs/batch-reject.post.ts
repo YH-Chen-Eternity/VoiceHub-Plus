@@ -1,3 +1,4 @@
+import { releaseCardCodeAfterSongWithdrawal } from '~~/server/services/cardCodeLifecycleService'
 import { db } from '~/drizzle/db'
 import { schedules, songBlacklists, songs, votes, requestTimes } from '~/drizzle/schema'
 import { and, eq, inArray, sql } from 'drizzle-orm'
@@ -5,16 +6,15 @@ import {
   insertSongRejectedNotificationsBulk,
   dispatchSongRejectedChannels
 } from '../../../services/notificationService'
-import { requireSongAdmin } from '~~/server/utils/requireSongAdmin'
 import { createApiError } from '~~/server/utils/apiError'
+import { recordAdminAudit } from '~~/server/utils/admin-audit'
 import { SERVER_ERROR_CODES } from '~~/server/config/constants'
+import { lockStorage, releaseDeletedSongStorage } from '~~/server/utils/storage/file-store'
 
 // 单次批量驳回的歌曲数量上限
 const MAX_BATCH_REJECT_COUNT = 1000
 
 export default defineEventHandler(async (event) => {
-  requireSongAdmin(event)
-
   const user = event.context.user
 
   const body = await readBody(event)
@@ -44,13 +44,14 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
-    let rejectedSongs = []
+    let rejectedSongs: (typeof songs.$inferSelect)[] = []
     let notifyList: Array<{ userId: number; title: string; artist: string; message: string }> = []
 
     // 使用事务确保批量驳回操作的原子性
     await db.transaction(async (tx) => {
+      await lockStorage(tx)
       // 在事务中重新检查歌曲是否存在
-      const existingSongs = await tx.select().from(songs).where(inArray(songs.id, songIds))
+      const existingSongs = await tx.select().from(songs).where(inArray(songs.id, songIds)).orderBy(songs.id).for('update')
 
       if (existingSongs.length === 0) {
         throw createApiError(404, SERVER_ERROR_CODES.SONG_NOT_FOUND, '歌曲不存在或已被删除')
@@ -87,6 +88,11 @@ export default defineEventHandler(async (event) => {
       await tx.delete(votes).where(inArray(votes.songId, existingIds))
       console.log(`删除了投票记录`)
 
+      for (const song of existingSongs) {
+        await releaseCardCodeAfterSongWithdrawal(tx, {
+          songId: song.id, cardCodeId: song.cardCodeId, operatorId: user.id, removeSong: true
+        })
+      }
       // 批量删除歌曲的所有排期
       await tx.delete(schedules).where(inArray(schedules.songId, existingIds))
       console.log(`删除了排期记录`)
@@ -108,6 +114,7 @@ export default defineEventHandler(async (event) => {
       }
 
       // 批量删除歌曲
+      await releaseDeletedSongStorage(tx, existingSongs.map(song => song.id))
       rejectedSongs = await tx.delete(songs).where(inArray(songs.id, existingIds)).returning()
       console.log(`歌曲批量删除完成`)
 
@@ -128,6 +135,18 @@ export default defineEventHandler(async (event) => {
     }
 
     console.log(`批量驳回操作完成，共 ${rejectedSongs.length} 首`)
+
+    await recordAdminAudit(event, 'song.batch-reject', {
+      targetType: 'song',
+      targetId: `batch:${songIds.length}`,
+      summary: {
+        count: rejectedSongs.length,
+        songIds: rejectedSongs.map((song) => song.id),
+        titles: rejectedSongs.map((song) => song.title),
+        reason,
+        addToBlacklist
+      }
+    })
 
     return {
       success: true,

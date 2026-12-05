@@ -2,7 +2,7 @@ import { getRouterParam } from 'h3'
 import { requireCommunityAdmin } from '~~/server/utils/community'
 import { restoreArchivedCommunityContent } from '~~/server/utils/communityArchive'
 import { createApiError } from '~~/server/utils/apiError'
-import { writeAdminAudit } from '~~/server/utils/adminAudit'
+import { recordAdminAudit } from '~~/server/utils/admin-audit'
 
 /**
  * 管理后台「社区归档记录」恢复/撤回归档。
@@ -27,10 +27,10 @@ export default defineEventHandler(async (event) => {
 
   // 管理审计：管理后台变更由 zz-admin-guard 中间件统一兜底记录，
   // 这里额外写一条带明确动作与目标的记录，便于在审计日志中检索“恢复归档”操作
-  await writeAdminAudit(event, {
-    action: 'COMMUNITY_ARCHIVE_RESTORE',
-    target: `社区${label} #${id}`,
-    detail
+  await recordAdminAudit(event, 'COMMUNITY_ARCHIVE_RESTORE', {
+    targetType: 'archive',
+    targetId: `社区${label} #${id}`,
+    summary: detail
   })
 
   return result

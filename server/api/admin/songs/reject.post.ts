@@ -1,20 +1,13 @@
+import { releaseCardCodeAfterSongWithdrawal } from '~~/server/services/cardCodeLifecycleService'
 import { db } from '~/drizzle/db'
 import { schedules, songBlacklists, songs, votes, requestTimes } from '~/drizzle/schema'
 import { eq, sql } from 'drizzle-orm'
-import {
-  insertSongRejectedNotification,
-  dispatchSongRejectedChannels
-} from '../../../services/notificationService'
+import { createSongRejectedNotification } from '../../../services/notificationService'
+import { recordAdminAudit } from '~~/server/utils/admin-audit'
+import { lockStorage, releaseDeletedSongStorage } from '~~/server/utils/storage/file-store'
 
 export default defineEventHandler(async (event) => {
-  // 检查用户认证和权限
   const user = event.context.user
-  if (!user || !['SONG_ADMIN', 'ADMIN', 'SUPER_ADMIN'].includes(user.role)) {
-    throw createError({
-      statusCode: 403,
-      message: '没有权限访问'
-    })
-  }
 
   const body = await readBody(event)
 
@@ -33,10 +26,13 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
+    let songForNotification = null
+
     // 使用事务确保驳回操作的原子性
     const result = await db.transaction(async (tx) => {
+      await lockStorage(tx)
       // 在事务中重新检查歌曲是否存在
-      const songResult = await tx.select().from(songs).where(eq(songs.id, body.songId)).limit(1)
+      const songResult = await tx.select().from(songs).where(eq(songs.id, body.songId)).limit(1).for('update')
       const song = songResult[0]
 
       if (!song) {
@@ -45,6 +41,9 @@ export default defineEventHandler(async (event) => {
           message: '歌曲不存在或已被删除'
         })
       }
+
+      // 保存歌曲信息用于后续发送通知
+      songForNotification = song
 
       console.log(`开始驳回歌曲: ${song.title} (ID: ${body.songId})`)
 
@@ -58,7 +57,7 @@ export default defineEventHandler(async (event) => {
             createdBy: user.id
           })
           console.log(`歌曲已添加到黑名单`)
-        } catch (error: any) {
+        } catch (error) {
           // 如果黑名单中已存在相同歌曲，忽略错误继续执行
           console.log(`黑名单添加失败，可能已存在: ${error.message}`)
         }
@@ -68,6 +67,9 @@ export default defineEventHandler(async (event) => {
       await tx.delete(votes).where(eq(votes.songId, body.songId))
       console.log(`删除了投票记录`)
 
+      await releaseCardCodeAfterSongWithdrawal(tx, {
+        songId: song.id, cardCodeId: song.cardCodeId, operatorId: user.id, removeSong: true
+      })
       // 删除歌曲的所有排期
       await tx.delete(schedules).where(eq(schedules.songId, body.songId))
       console.log(`删除了排期记录`)
@@ -82,75 +84,65 @@ export default defineEventHandler(async (event) => {
             })
             .where(eq(requestTimes.id, song.hitRequestId))
           console.log(`已减少投稿时段 ${song.hitRequestId} 的接纳数量`)
-        } catch (error: any) {
+        } catch (error) {
           console.error(`减少投稿时段接纳数量失败: ${error.message}`)
         }
       }
 
       // 删除歌曲
+      await releaseDeletedSongStorage(tx, [song.id])
       const deletedSong = await tx.delete(songs).where(eq(songs.id, body.songId)).returning()
       console.log(`歌曲删除完成`)
-
-      // 站内驳回通知与删除同事务落库，保证不丢；邮件/MeoW/AstrBot 在提交后再异步外发
-      let notification: {
-        userId: number
-        created: boolean
-        message: string
-        title: string
-        artist: string
-      } | null = null
-      if (song.requesterId) {
-        const ins = await insertSongRejectedNotification(
-          tx,
-          song.requesterId,
-          { title: song.title, artist: song.artist },
-          body.reason.trim()
-        )
-        notification = {
-          userId: song.requesterId,
-          created: ins.created,
-          message: ins.message,
-          title: song.title,
-          artist: song.artist
-        }
-      }
 
       return {
         success: true,
         deletedSong: deletedSong[0],
-        addedToBlacklist: body.addToBlacklist,
-        notification
+        addedToBlacklist: body.addToBlacklist
       }
     })
 
-    // 事务提交后异步外发邮件 / MeoW / AstrBot，失败不影响驳回结果
+    // 事务提交后，发送通知
+    // 这样避免邮件发送等耗时操作阻塞数据库事务连接
     let notificationSent = false
-    if (result.notification && result.notification.created) {
-      const n = result.notification
-      void dispatchSongRejectedChannels(
-        n.userId,
-        { title: n.title, artist: n.artist },
-        body.reason.trim(),
-        n.message
-      ).catch((error) => {
-        console.error(`驳回通知外发失败: ${error.message}`)
-      })
+    if (songForNotification && songForNotification.requesterId) {
+      // 异步发送通知，不阻塞响应
+      createSongRejectedNotification(
+        songForNotification.requesterId,
+        { title: songForNotification.title, artist: songForNotification.artist },
+        body.reason.trim()
+      )
+        .then(() => {
+          console.log(`已发送驳回通知给用户: ${songForNotification.requesterId}`)
+        })
+        .catch((error) => {
+          console.error(`发送通知失败: ${error.message}`)
+        })
 
       notificationSent = true
     }
 
     console.log(`歌曲驳回操作完成: ${body.songId}`)
 
-    const { notification: _notify, ...resultData } = result
+    await recordAdminAudit(event, 'song.reject', {
+      targetType: 'song',
+      targetId: body.songId,
+      summary: {
+        title: result.deletedSong?.title,
+        artist: result.deletedSong?.artist,
+        reason: body.reason.trim(),
+        addedToBlacklist: body.addToBlacklist
+      }
+    })
+
     return {
       success: true,
       message: '歌曲驳回成功',
       data: {
-        ...resultData,
+        ...result,
         notificationSent
       }
     }
-  } catch (error: any) {
+  } catch (error) {
     console.error('驳回歌曲失败:', error)
 
     // 如果是我们抛出的错误，直接重新抛出

@@ -7,6 +7,7 @@ import { checkDistributedRateLimit } from '~~/server/utils/rateLimiter'
 import { getServerTimestamp } from '~~/server/utils/serverTime'
 import { broadcastMusicState, broadcastSongChange } from './websocket'
 import { recordMusicSongChange, recordMusicStateUpdate } from '~~/server/utils/nowPlayingLive'
+import { isServerlessRuntime } from '~~/server/utils/serverless-runtime'
 
 const clampNumber = (value: unknown, min: number, max: number, fallback = 0) => {
   // Number(null) === 0，必须先排除空值，否则音量会被广播成 0
@@ -23,6 +24,10 @@ const optionalInt = (value: unknown): number | undefined => {
 }
 
 export default defineEventHandler(async (event) => {
+  // serverless 下客户端不会建立 SSE 连接（服务端已 410 拦截），广播只在内存内、必然无接收方，直接空操作
+  if (isServerlessRuntime()) {
+    return { success: true, noop: true }
+  }
   try {
     const limit = await checkDistributedRateLimit(
       `music_state:${getClientIP(event)}`,

@@ -29,23 +29,47 @@ const SUPPORTED_CLIENT_IP_HEADERS = new Set([
   'forwarded'
 ])
 
-// 未配置 TRUSTED_CLIENT_IP_HEADERS 时**不信任任何转发头**，只使用 TCP 连接地址。
-// 2026-10-23 安全加固：原回退列表直接信任 x-forwarded-for 等 5 个客户端可伪造的头，
-// 与 .env.example 中「未配置时只使用 TCP 连接地址」的文档承诺相反；直连源站部署下，
-// 攻击者每请求换一个 XFF 即可刷新登录失败计数，使 IP 封禁失效。
-// 需要识别代理透传的真实 IP 时（如 Nginx 设置 x-real-ip），必须显式配置
-// TRUSTED_CLIENT_IP_HEADERS=x-real-ip，由部署者保证该头只会被受信代理覆写。
-const FALLBACK_CLIENT_IP_HEADERS = Object.freeze([] as string[])
+// 未配置 TRUSTED_CLIENT_IP_HEADERS 时，仅在前置代理与源站同机/内网时回退到通用转发头
+const PROXY_FALLBACK_CLIENT_IP_HEADERS = Object.freeze([
+  'x-forwarded-for',
+  'x-real-ip'
+])
 
-function getTrustedClientIPHeaders() {
+function getPlatformClientIPHeaders(): string[] {
+  if (process.env.VERCEL) return ['x-vercel-forwarded-for']
+  if (process.env.NETLIFY) return ['x-nf-client-connection-ip']
+  if (process.env.EDGEONE || String(process.env.NITRO_PRESET || '').includes('edgeone')) {
+    return ['eo-connecting-ip']
+  }
+  return []
+}
+
+function getTrustedClientIPHeaders(remoteAddress: string | null) {
   const configured = String(process.env.TRUSTED_CLIENT_IP_HEADERS || '')
     .split(',')
     .map((header) => header.trim().toLowerCase())
     .filter((header) => SUPPORTED_CLIENT_IP_HEADERS.has(header))
 
-  return configured.length > 0
-    ? [...new Set(configured)]
-    : FALLBACK_CLIENT_IP_HEADERS
+  if (configured.length > 0) {
+    return [...new Set(configured)]
+  }
+
+  // 云平台会覆盖自身注入的转发头，可直接信任
+  const platformHeaders = getPlatformClientIPHeaders()
+  if (platformHeaders.length > 0) {
+    return platformHeaders
+  }
+
+  // 公网直连源站时忽略转发头，防止客户端伪造 IP 绕过封禁与限流；
+  // 前置反向代理与源站同机或内网时仍按通用头解析，兼容自建反代。
+  return remoteAddress && isPrivateOrLoopbackAddress(remoteAddress)
+    ? [...PROXY_FALLBACK_CLIENT_IP_HEADERS]
+    : []
+}
+
+function getRemoteAddress(event: H3Event): string | null {
+  const raw = event.node.req.socket?.remoteAddress
+  return raw ? normalizeIPCandidate(raw) : null
 }
 
 /**
@@ -55,9 +79,11 @@ function getTrustedClientIPHeaders() {
  */
 export function getClientIP(event: H3Event): string {
   const headers = getHeaders(event)
+  const remoteAddress = getRemoteAddress(event)
 
-  // 只有部署者明确声明受信头部时才读取转发头，避免客户端直连源站时伪造 IP。
-  const ipHeaders = getTrustedClientIPHeaders()
+  // 只有部署者明确声明受信头部、平台环境或内网反代场景才读取转发头，
+  // 避免客户端直连源站时伪造 IP 绕过封禁与限流。
+  const ipHeaders = getTrustedClientIPHeaders(remoteAddress)
 
   for (const header of ipHeaders) {
     const value = headers[header]
@@ -73,15 +99,8 @@ export function getClientIP(event: H3Event): string {
   }
 
   // 如果没有找到，直接从连接信息获取
-
-  // 从连接信息获取IP（备用方法）
-  const remoteAddress = event.node.req.socket?.remoteAddress
   if (remoteAddress) {
-    // 移除IPv6映射的IPv4前缀
-    const cleanIP = normalizeIPCandidate(remoteAddress)
-    if (cleanIP) {
-      return cleanIP
-    }
+    return remoteAddress
   }
 
   return 'unknown'

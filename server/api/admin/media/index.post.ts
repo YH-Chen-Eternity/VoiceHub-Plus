@@ -31,9 +31,6 @@ const MAX_BYTES = 2 * 1024 * 1024
 
 export default defineEventHandler(async (event) => {
   const user = event.context.user
-  if (!user || !['ADMIN', 'SUPER_ADMIN'].includes(user.role)) {
-    throw createApiError(403, 'COMMON_INSUFFICIENT_PERMISSION', '权限不足')
-  }
 
   // multipart 会整体读入内存，先按声明的长度拒绝明显超限的请求
   const declaredLength = Number(getHeader(event, 'content-length') || 0)

@@ -8,16 +8,10 @@ import {
   BLACKLIST_GENRE_VALUES
 } from '~~/server/config/constants'
 import { invalidateSongBlacklistCache } from '~~/server/utils/songBlacklistMatch'
+import { recordAdminAudit } from '~~/server/utils/admin-audit'
 
 export default defineEventHandler(async (event) => {
-  // 检查认证和权限
   const user = event.context.user
-  if (!user || !['ADMIN', 'SUPER_ADMIN'].includes(user.role)) {
-    throw createError({
-      statusCode: 403,
-      message: '需要管理员权限'
-    })
-  }
 
   const body = await readBody(event)
   const { type, value, reason } = body
@@ -80,6 +74,12 @@ export default defineEventHandler(async (event) => {
 
     // 后台配置已变更：立即使黑名单缓存失效，避免新规则要等缓存过期才生效
     invalidateSongBlacklistCache()
+
+    await recordAdminAudit(event, 'blacklist.create', {
+      targetType: 'blacklist',
+      targetId: blacklistItem[0]?.id,
+      summary: { type, value: value.trim(), reason: reason?.trim() }
+    })
 
     return {
       success: true,
