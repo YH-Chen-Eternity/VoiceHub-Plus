@@ -38,9 +38,9 @@
     "init-help": "pnpm run db:push && pnpm run create-admin"
   },
   "dependencies": {
-    "@applemusic-like-lyrics/core": "^0.6.0",
+    "@applemusic-like-lyrics/core": "^0.7.2",
     "@applemusic-like-lyrics/lyric": "^0.4.1",
-    "@applemusic-like-lyrics/vue": "^0.6.0",
+    "@applemusic-like-lyrics/vue": "^0.7.2",
     "@breezystack/lamejs": "^1.2.7",
     "@jitl/quickjs-singlefile-browser-release-sync": "0.32.0",
     "@lucide/vue": "^1.87.0",
@@ -129,7 +129,7 @@
     "prettier": "^3.10.2",
     "typescript": "^5.9.3",
     "unocss": "^66.13.0",
-    "vue-tsc": "3.3.11"
+    "vue-tsc": "3.3.14"
   },
   "pnpm": {
     "overrides": {
