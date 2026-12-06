@@ -21,6 +21,15 @@ JSON 或纯 SQL 格式便于跨版本恢复：`pg_dump "$DATABASE_URL" -Fp -f ..
 tar -czf /srv/voicehub/backup/media-$(date +%F).tar.gz -C /srv/voicehub media
 ```
 
+恢复媒体备份时保持属主 `1000:1000`（镜像以 uid 1000 运行）：
+
+```bash
+sudo tar -xzpf /srv/voicehub/backup/media-2026-01-01.tar.gz -C /srv/voicehub --owner=1000 --group=1000
+ls -ld /srv/voicehub/media
+```
+
+`ls -ld` 抽查属主，不符时按[常见问题](faq.md)的 `chown` 步骤修正。
+
 对象存储上的歌曲音频与封面由存储服务方负责备份，本地不重复打包。
 
 ### 定时任务

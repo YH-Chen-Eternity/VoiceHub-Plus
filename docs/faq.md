@@ -84,7 +84,8 @@ docker exec voicehub ls .output/public/images
 1. `docker exec voicehub ls -l /app/data/media`：确认挂载目录存在且有分片子目录；
 2. 确认编排中的卷挂载与 `MEDIA_STORAGE_DIR` 指向同一路径（见[首次部署](deployment-first-time.md)），容器重建后未挂载卷会得到空目录；
 3. `docker logs voicehub | grep '\[media-storage\]'`：读取失败会打印相对路径；
-4. 确认数据库记录仍在：`SELECT id, "storagePath", "previewPath" FROM "MediaAsset" ORDER BY id DESC LIMIT 10;`；
-5. 若记录存在而文件缺失，从媒体目录备份恢复；若文件存在而接口 404，检查该媒体是否被清理队列回收（`GET /api/admin/storage/cleanup`）或可见性校验未通过。
+4. 文件存在但读取报 `EACCES` / `permission denied` 时检查属主：`docker exec voicehub id` 确认运行 uid 为 `1000`，`ls -ld <媒体目录>` 确认宿主目录属主；属主不是 `1000` 时执行 `sudo chown -R 1000:1000 <媒体目录>`。更换镜像后运行用户变化会触发该问题，只 `chmod` 不改属主不解决新建上传失败；
+5. 确认数据库记录仍在：`SELECT id, "storagePath", "previewPath" FROM "MediaAsset" ORDER BY id DESC LIMIT 10;`；
+6. 若记录存在而文件缺失，从媒体目录备份恢复；若文件存在而接口 404，检查该媒体是否被清理队列回收（`GET /api/admin/storage/cleanup`）或可见性校验未通过。
 
 存储清理队列的实现见 `server/utils/storage/file-cleanup.ts`，队列状态与手动触发方式见[维护指南](maintenance.md)。

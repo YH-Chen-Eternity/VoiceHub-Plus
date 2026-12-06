@@ -29,6 +29,15 @@ cp .env.example .env
 可选段落按需填写，留空即关闭对应功能：
 
 - 存储：`server/api/admin/storage/` 的 S3 兼容配置在后台维护，歌曲音频与封面走对象存储；社区图片等媒体文件写入 `MEDIA_STORAGE_DIR`（默认 `./data/media`），生产环境必须挂载持久化卷。
+- 媒体目录属主：镜像以 uid 1000（用户 `node`）运行，宿主持久化目录必须属主 `1000:1000` 且可写。首次部署与更换镜像后执行：
+  ```bash
+  sudo chown -R 1000:1000 /srv/voicehub/media
+  ```
+  校验容器内可写：
+  ```bash
+  docker exec voicehub sh -c 'touch /app/data/media/.permcheck && rm -f /app/data/media/.permcheck'
+  ```
+  失败即权限不对。属主不符时图片接口返回 404，日志出现 `[media-storage]` 与 `EACCES`，详见[常见问题](faq.md)。
 - SMTP：邮件服务参数在后台「站点配置」维护，敏感字段由 `system-settings:secrets` 权限控制。
 - AstrBot：机器人通知地址与密钥在后台「系统配置」维护，未配置时对应通知自动跳过。
 - Redis：`REDIS_URL` 与 `REDIS_KEY_PREFIX`，多实例部署时必填。
