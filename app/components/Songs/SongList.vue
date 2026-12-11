@@ -665,6 +665,7 @@ const locale = computed(() => {
 })
 const { t: callLocale } = useLocaleText(locale)
 const sortBy = ref('popularity')
+const sortOrder = ref('desc') // 'desc' 最新在前，'asc' 最早在前
 const searchQuery = ref('') // 搜索查询
 const activeTab = ref('all') // 默认显示全部投稿
 const auth = useAuth()
