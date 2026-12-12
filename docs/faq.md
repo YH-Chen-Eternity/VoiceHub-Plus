@@ -26,6 +26,8 @@ docker exec voicehub ls .output/public/images
 
 四个文件在构建前补齐后重新构建镜像。`.dockerignore` 未排除 `public/`，放入即进入构建上下文。详见[首次部署](deployment-first-time.md)。
 
+镜像已在别处构建好、只能在运行中的容器里补文件时，光 `docker cp` 进去不够：Nitro 在构建期把 public 资产清单固化进 `.output/server/chunks/nitro/nitro.mjs`，运行时按 `assets[id]` 精确查表，没有通配回退，清单里没有的路径仍返回 404。要么把文件补进清单，要么按上面的方式重新构建镜像。
+
 ## 后台接口返回 403
 
 403 由集中守卫表判定，常见原因有两类：
@@ -77,7 +79,7 @@ docker exec voicehub ls .output/public/images
 
 ## 媒体文件丢失
 
-媒体文件（社区图片、公告配图）的字节存放在 `MEDIA_STORAGE_DIR` 指向的目录（默认 `./data/media`），数据库 `media_assets` 只保存相对路径，读取统一经过 `/api/media/[id]` 的可见性校验。
+媒体文件（社区图片、公告配图）的字节存放在 `MEDIA_STORAGE_DIR` 指向的目录（默认 `./data/media`），数据库 `MediaAsset` 表只保存相对路径，读取统一经过 `/api/media/[id]` 的可见性校验。
 
 排查：
 

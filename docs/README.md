@@ -10,4 +10,4 @@
 | [维护指南](maintenance.md) | 备份与恢复、镜像回滚、存储清理、审计日志导出、日志查看与升级流程。 |
 | [常见问题](faq.md) | 遥测开关、品牌素材缺失、403、迁移快照冲突、pnpm 配置、Redis 降级与媒体文件排查。 |
 
-日常开发命令见 `package.json` 的 `scripts` 字段，构建与部署脚本见 `scripts/` 目录。README 的「部署指南」与「项目结构」小节链接到本目录的对应文档。
+日常开发命令见 `package.json` 的 `scripts` 字段，构建与部署脚本见 `scripts/` 目录。相对上游的定制改动说明见仓库根目录的 [`CUSTOM_CHANGES.md`](../CUSTOM_CHANGES.md)，README 的「部署指南」与「项目结构」小节链接到本目录的对应文档。

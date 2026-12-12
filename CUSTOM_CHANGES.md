@@ -1,15 +1,17 @@
 # VoiceHub 定制源码修改说明
 
-> 适用源码：`voicehub-plus-final2-20261023.tar.gz`
-> 生成日期：2026-10-23
-> 上游基线：`YH-Chen-Eternity/VoiceHub-Plus`（v1.6.0.5，2026-10-17）
+> 首次生成：2026-10-23（对应源码包 `voicehub-plus-final2-20261023.tar.gz`）
+> 最后更新：2026-12-12
+> 上游基线：`YH-Chen-Eternity/VoiceHub-Plus`（v1.6.0.8，2026-12-06 同步）
 
 本文说明「相对上游基线到底改了哪些文件、每处改动的目的、改完后的行为」。
 所有结论来自源码逐文件对比与运行验证，不是凭记忆整理。
 
+第一至九章是 2026-10-23 首版的完整记录，第十章起按时间追加各轮改动，每轮单独成节。
+
 ---
 
-## 一、改动规模
+## 一、改动规模（2026-10-23 首版）
 
 | 项目 | 数量 | 说明 |
 |---|---:|---|
@@ -275,7 +277,7 @@ GET  /api/admin/replay-requests
 | `20261018030000_add_name_change_field` | `NameChangeRequest.field`，默认 `'NAME'` | 否，旧记录自动为 `NAME` |
 | `20261018120000_add_attack_log` | 新表 `AttackLog` | 否 |
 
-线上迁移总数 67；本次切换前已备份数据库，迁移在 final2 启动时执行成功。
+线上迁移总数 67（首版时点）；本次切换前已备份数据库，迁移在 final2 启动时执行成功。当前迁移数 98。
 
 ---
 
@@ -665,7 +667,7 @@ AST 普查器枚举危险调用点与请求源，按风险类别分诊，并与�
   - 后台「社区称号」页会预先展示系统称号「共鸣」「70亿个灵魂都在找同个永恒」（含双向门槛与系统徽标），
     系统称号禁止手动编辑/删除（接口层也做了拦截）；称号只在有人真正达成双向 50/100 时授予。
 - **迁移**：`20261025035301_cute_lionheart`（新增 CommunityPostLike 表、CommunityPost 的 viewCount/pinned/likeCount 字段）。
-- 迁移数 73。
+- 迁移数 73（本节时点）。
 
 ### 10.15 社区剩余功能全量落地：举报/拉黑/申诉、评论楼中楼+@、通知中心、审核看板、成就、广播联动、媒体去重（2026-10-25）
 
@@ -1180,3 +1182,34 @@ DELETE FROM auth_sessions WHERE login_method = 'legacy';
 - **修法**：默认路径 `client_max_body_size 1024k`（超限 413，把 fail-open 变成 fail-closed），只对 4 个确实需要大 body 的端点开 server 级 `location` 白名单：社区图片 32m、后台媒体 3m、备份上传/恢复各 128m。白名单端点内 >1 MiB 仍不做语义检测，由应用层「登录态 + 角色 + 文件类型/大小校验」兜底。
 - **持久性**：`sites-enabled/IF_<id>` 是生成物，后台保存或 `mgt-cli gen-tengine-website` 会整体重写；默认那半放在不会被覆盖的 `custom_params/`，白名单那半由 `voicehub-waf-bigbody.timer`（5 分钟）幂等补回，`nginx -t` 不通过则保持旧配置。
 - **备份分层**：新增 `deploy/automation/scripts/07-backup-gfs.sh`，把「生成」（01）、「当日上传」（02）、「分层轮转」（07）拆开，01/02 不再删任何数据，避免 TAT 与本地 cron 两套清理逻辑互删。COS 侧用 WORM(COMPLIANCE) 头 + 桶生命周期滚动，脚本内不调用 `coscmd delete`。
+
+### 11.8 歌曲列表切换排序不刷新 + CodeQL 与依赖漏洞清零（2026-12-12）
+
+**歌曲列表**
+
+- `app/components/Songs/SongList.vue`：`buildListQuery()` 引用了未声明的 `sortOrder`，`<script setup>` 执行到该处抛 `ReferenceError`，`emitListQuery` 中断，请求没有发出。补上 `const sortOrder = ref('desc')`（社区 PR #67）。
+- 同文件 `watch(sortBy)` 只把 `currentPage` 置 1、不触发查询，切换排序后列表不刷新。改为同时 `emitListQuery({ page: 1 })`。
+- 游客不受影响：`emitListQuery` 首行 `if (!serverPaginated.value) return`，未登录用户走 `clientDisplayedSongs` 前端排序。
+- 后端 `/api/songs` 的分页与排序实现一直是完整的（`page`/`pageSize`/`sortBy`/`sortOrder`、`COUNT(*) OVER()` 算总数）；`/api/songs/public` 不接受分页参数，固定返回全量。
+
+**邮件纯文本兜底**
+
+- `server/services/smtpService.ts`：纯文本兜底由 `finalHtml.replace(/<[^>]*>/g, '')` 改为单遍扫描的 `htmlToPlainText`。原写法删掉一段后两侧字符可能重新拼成标签（`<scr<script>ipt>` 删掉内层后仍是 `<script>`）。新实现按 `indexOf('<')` 逐段推进，注释与 `script`/`style` 内容整体跳过，块级标签转换行，末尾解码 `&amp;` `&lt;` `&gt;` `&quot;` `&apos;` `&nbsp;` 与数字实体。
+- `tests/frontend/storage-page-ui.test.ts`：模板去注释由 `replace(/<!--[\s\S]*?-->/g, '')` 改为单遍扫描的 `stripTemplateComments`，避免删除后拼出新的注释起始序列造成断言误判。
+
+**机器人改密**
+
+- `server/api/bot/voicehub/password-reset.post.ts`：待确认口令由 `createHash('sha256')` 改为 `bcrypt.hash(password, 12)`，校验由摘要等值比对改为 `bcrypt.compare`。`pendingToken` 经 `seal()`（AES-256-GCM，TTL 300 秒）加密后返回机器人侧，可能被日志留存，SHA-256 可被字典快速还原。机器人令牌本身仍用 SHA-256 指纹做等值比对。
+- 账号口令存库口径不变，仍是 `userService.updateUserPassword` 的 `bcrypt.hash(newPassword, 12)`。
+
+**依赖漏洞**
+
+`package.json` 的 `pnpm.overrides` 新增三条，锁文件只新增 `minimatch@11.0.12` 一个包。
+
+- `glob@>=11.0.0 <12.0.0` → `14.0.7`：`workbox-build@7.4.0` 引入。`workbox-build` 只调用 `globSync` 的 `cwd`/`follow`/`ignore` 三个选项，glob 14 导出同名且三项语义一致，`getManifest` 实测正常。
+- `minimatch@>=7.0.0 <11.0.1` 与 `minimatch@>=11.0.6 <11.0.10` → `11.0.12`：`webdav`、`readdir-glob`、`eslint-plugin-import-x`、`glob@11.1.0` 引入。升级前后 8 组 pattern 匹配结果逐一一致。
+- `esbuild@~0.18.20` → `0.25.12`：`@esbuild-kit/core-utils@3.3.2` 引入（drizzle-kit 链路）。`drizzle-kit generate` 实测通过。
+
+**未处理**
+
+- `css-what` 三条 Dependabot 告警（2026-12-10 披露，修复版 `8.1.0`）：引入链为 `cheerio@1.2.0` → `cheerio-select@2.1.0` → `css-what ^6.1.0`。`css-what` 8.x 为 ESM-only 且要求 Node ≥ 20.19，而 `cheerio-select@2.1.0`（当前 latest）仍锁 `^6.1.0`，需连带把 `css-select` 升到 7.0.0，cheerio 生态尚未放出配套版本，暂不升级。仓库内仅 `server/utils/music-source-plugins/guest.js` 通过 `cheerio/slim` 解析第三方音源返回的 HTML，不直接使用 `css-what`。

@@ -66,7 +66,7 @@ git grep -l '^<<<<<<< '      # 必须无输出
 修复：
 
 1. 删除合并带入、与 Plus 快照共用父节点的上游快照文件（`app/drizzle/migrations/meta/*_snapshot.json`），对应的 SQL 迁移文件与 `meta/_journal.json` 条目保留；
-2. 以当前 `app/drizzle/schema.ts` 在空目录生成一份整库快照：`drizzle-kit generate` 的 `out` 指向临时目录，把生成结果中 `SystemSettings.telemetryEnabled.default` 改回历史库的真实值 `true`；
+2. 以当前 `app/drizzle/schema.ts` 在空目录生成一份整库快照：`drizzle-kit generate` 的 `out` 指向临时目录。若快照链断在 2026-12-06 遥测默认关闭这一版之前，生成结果里 `SystemSettings.telemetryEnabled.default` 是 `false`，而更早的历史库实际值是 `true`，需按断点位置改回对应值；
 3. 用该内容替换末条快照文件，保留其原 `id` 与 `prevId`，使链尾重新接上；
 4. 再执行 `pnpm db:generate:name <name>`，此时应只生成本次预期变更；随后执行 `pnpm db:generate` 应输出 `No schema changes, nothing to migrate`，确认快照链已闭环。
 

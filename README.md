@@ -91,18 +91,15 @@
 
 VoiceHub 是一个面向校园的广播站点歌系统（Nuxt 4 全栈应用），核心功能包括：歌曲搜索与投稿、点赞与热度统计、自动排期与播出时段管理、公告栏、用户注册与审核、管理后台等。完整功能清单见下方[原项目 README 的「主要功能」](#主要功能)一节。
 
-**为什么有这个分支**：原项目面向通用部署，而本仓库服务于一个真实校园广播站的日常运营，在此过程中沉淀了一批**社区运营/安全/合规方向**的定制——包括完整的管理员操作审计、边缘安全层（防暴力破解/脚本/地域闸）、面向管理员的攻击日志面板、账号合规策略（强制改密/改用户名、邮箱域名白名单）等。这些改动通用性较强，因此以社区版形式开源。
-
 ## <a id="主要修改内容changelog" name="主要修改内容changelog"></a>主要修改内容（Changelog）
-
-- **2026-12-06**：同步上游 VoiceHub v1.6.0.8（权限系统集中守卫、通用文件存储、播放控制等），并保留 Plus 定制功能；遥测默认关闭，可在「站点配置 → 安全与隐私设置」开启。
-
-> 最新更新：**2026-11-14**。下方为精简速览；各轮完整记录与功能明细已折叠，点击展开查看。
 
 **更新速览**
 
 | 日期 | 主题 |
 | --- | --- |
+| 2026-12-12 | 歌曲列表切换排序不刷新修复；CodeQL 三条告警与三个依赖漏洞清零 |
+| 2026-12-06 | 同步上游 v1.6.0.8：权限集中守卫、通用文件存储、播放控制；补充媒体目录属主要求 |
+| 2026-11-29 | WAF 大 body fail-open 加固、备份 GFS 分层 |
 | 2026-11-14 | 站点素材改由 Nginx 直读宿主目录，重建部署不再丢校徽与学校 Logo |
 | 2026-11-13 | 社区图片默认缩略图、上传上限提升至 20MB、浏览计数含列表曝光 |
 | 2026-11-12 | 运维看板整合进后台、角色权限端点级鉴权、主机看门狗自愈；QQ 音乐播放修复与网易云登录出口 IP |
@@ -120,7 +117,69 @@ VoiceHub 是一个面向校园的广播站点歌系统（Nuxt 4 全栈应用）�
 > 逐文件明细见 [`CUSTOM_CHANGES.md`](CUSTOM_CHANGES.md)；10-27 批次见 [`社区增强批次-20261027.md`](社区增强批次-20261027.md)。
 
 <details>
-<summary><b>展开查看完整更新记录与功能明细（2026-10-23 ~ 2026-11-14）</b></summary>
+<summary><b>展开查看完整更新记录与功能明细（2026-10-23 ~ 2026-12-12）</b></summary>
+
+### 2026-12-12 歌曲列表切换排序不刷新修复
+
+**列表查询**
+
+- 修复登录用户切换排序方式后列表不刷新：`SongList.vue` 的 `buildListQuery()` 引用了未声明的 `sortOrder`，抛 `ReferenceError` 后 `emitListQuery` 中断，请求没有发出。补上 `const sortOrder = ref('desc')`（社区 PR #67）。
+- 修复 `watch(sortBy)` 只把页码重置为 1、不触发查询的问题，改为同时 `emitListQuery({ page: 1 })`；切换排序后回到第一页并按新排序重新请求。
+- 游客不受影响：`emitListQuery` 对未登录用户直接返回，列表走前端排序。
+
+**邮件纯文本兜底**
+
+- `server/services/smtpService.ts` 的纯文本兜底原先用 `finalHtml.replace(/<[^>]*>/g, '')` 删标签，删完再解析可能把两侧字符重新拼成标签（如 `<scr<script>ipt>`）。
+- 改为单遍扫描的 `htmlToPlainText`：标签、注释与 `script`/`style` 内容整体跳过，不做「删一段再解析」，并解码 `&amp;` `&lt;` `&#65;` 等常见实体。
+
+**机器人改密**
+
+- `server/api/bot/voicehub/password-reset.post.ts` 的待确认口令原先用 SHA-256 摘要存入 `pendingToken`，该令牌会回到机器人侧并可能被日志留存，SHA-256 可被字典快速还原。
+- 改为 bcrypt（cost 12），与 `userService` 的账号口令存库口径一致；机器人令牌本身仍用 SHA-256 指纹做等值比对。
+
+**依赖漏洞**
+
+- `glob` 11.1.0 → 14.0.7（`workbox-build` 引入）：`workbox-build` 只用 `globSync` 的 `cwd`/`follow`/`ignore`，glob 14 导出同名，`getManifest` 实测正常。
+- `minimatch` 11.0.8 → 11.0.12（`webdav`、`readdir-glob`、`eslint-plugin-import-x` 引入）：升级前后 8 组 pattern 匹配结果逐一一致。
+- `esbuild` 0.18.20 → 0.25.12（`@esbuild-kit/core-utils` 引入，drizzle-kit 链路）：`drizzle-kit generate` 实测通过。
+- 三项均通过 `package.json` 的 `pnpm.overrides` 提升，锁文件只新增 `minimatch@11.0.12` 一个包。
+
+### 2026-12-06 同步上游 v1.6.0.8
+
+**权限集中守卫**
+
+- `/api/admin/**` 的准入统一由 `server/utils/admin-permission-routes.ts` 判定，命中规则要求站点级 `priv:admin-console` 加规则内任一业务码；未登记的后台接口默认拒绝并记录日志。
+- 权限码目录封闭：`app/utils/admin-permissions.ts` 的 `ADMIN_PERMISSION_CODES` 之外的码（含通配形态）在归一化时被丢弃。
+
+**通用文件存储**
+
+- 新增 `server/utils/storage/`，内置自定义 S3、MinIO、Cloudflare R2、AWS S3 四套预设，含预签名直传、可见性校验、清理队列与一键自检（配置、上传、读取、条件复制、删除、公网直连、CORS 共 8 步）。
+
+**播放控制**
+
+- 新增 `/api/admin/playback/*`，支持远程撤防与紧急停止。
+
+**遥测**
+
+- 错误上报默认关闭，可在「站点配置 → 安全与隐私设置」开启。
+
+**媒体目录**
+
+- 镜像以 uid 1000 运行，宿主持久化目录需 `chown 1000:1000`；换镜像后运行用户变化会触发 `EACCES`，只 `chmod` 不改属主不解决新建上传失败。
+
+### 2026-11-29 WAF 大 body fail-open 加固与备份 GFS 分层
+
+**大 body 检测绕过**
+
+- 雷池 tengine 把请求体送语义引擎时存在 1 MiB 硬顶（实测边界 1,048,576 B）。越过之后不是「只检测前 1 MiB」，而是整条请求跳过检测且 fail-open，body 尾部的 SQLi、query 里的 SQLi、header 里的注入一并漏放。`t1k_body_size` 调到 64m 无效。
+- 默认路径改为 `client_max_body_size 1024k`（超限 413，把 fail-open 变成 fail-closed），只对 4 个确实需要大 body 的端点开 server 级 `location` 白名单：社区图片 32m、后台媒体 3m、备份上传与恢复各 128m。白名单端点内超过 1 MiB 仍不做语义检测，由应用层的登录态、角色与文件类型/大小校验兜底。
+- `sites-enabled/IF_<id>` 是生成物，后台保存站点或 `mgt-cli gen-tengine-website` 会整体重写。默认那半放在不会被覆盖的 `custom_params/`，白名单那半由 `voicehub-waf-bigbody.timer`（5 分钟）幂等补回，`nginx -t` 不通过则保持旧配置。
+- 参数与部署方式见 [`deploy/safeline/README.md`](deploy/safeline/README.md) 第十五章。
+
+**备份分层**
+
+- 新增 `deploy/automation/scripts/07-backup-gfs.sh`，把生成、当日上传、分层轮转拆开，生成与上传两步不再删任何数据，避免两套清理逻辑互删。
+- 对象存储侧用 WORM（COMPLIANCE）头加桶生命周期滚动，脚本内不调用删除命令。
 
 ### 2026-11-14 站点素材改由 Nginx 直读宿主目录
 
@@ -253,7 +312,7 @@ VoiceHub 是一个面向校园的广播站点歌系统（Nuxt 4 全栈应用）�
 **UI 统一性与交互逻辑**
 
 - 歌曲排序选择器接入中英双语：补充 `sortLabel` / `sortPopularity` / `sortDate` 词条，修复英文界面出现中文文案的问题。
-- 移除恒为降序、且无任何入口可修改的 `sortOrder` 死变量；按投稿时间排序固定为降序（最新在前）。
+- 移除恒为降序、且无任何入口可修改的 `sortOrder` 死变量；按投稿时间排序固定为降序（最新在前）。该变量在后续接入服务端分页时又被 `buildListQuery()` 引用，但声明没有一起带回来，2026-12-12 补回，见上方「2026-12-12 歌曲列表切换排序不刷新修复」。
 - 移动端排序选择器由 `max-width: 116px` 调整为 `min-width: 116px` + `max-width: 160px`，避免「按投稿时间」被截断。
 - 复核排序逻辑：`sortBy` 由 computed 响应式重排、切换时回到第一页，`sort()` 只作用于筛选后的新数组，不污染源数据。
 
@@ -409,9 +468,9 @@ VoiceHub 是一个面向校园的广播站点歌系统（Nuxt 4 全栈应用）�
 
 ### 已同步的上游版本
 
-**当前同步基线：上游 v1.6.0.5（2026-10-17）**
+**当前同步基线：上游 v1.6.0.8（2026-12-06）**
 
-本次同步带入的上游改动：
+v1.6.0.5（2026-10-17）带入的上游改动：
 
 - **系统看板**（仅超级管理员可见，`Admin/SystemBoard.vue`、`useHomeBootstrap` 等）
 - **全局投稿上限**（`enableGlobalSubmissionLimit` / 每日、每周、每月上限，新增迁移 `20261014082723_global_submission_limit`）
@@ -420,10 +479,12 @@ VoiceHub 是一个面向校园的广播站点歌系统（Nuxt 4 全栈应用）�
 - 首页唤醒锁、排期播放时段工具、Dockerfile 运行时缺模块修复、CI 与依赖更新
 
 > 冲突处理原则：**社区版已有功能保持不变**。上游与社区版重叠的匿名投稿 / 热度加权两处，
-> 采用社区版实现；`_journal.json` 采用双方迁移合并（共 63 条），并把上游新增的匿名迁移
+> 采用社区版实现；`_journal.json` 采用双方迁移合并，并把上游新增的匿名迁移
 > 改为 `ADD COLUMN IF NOT EXISTS`，避免与社区版同功能迁移重复建列导致启动失败。
->
-> **2026-11-09 补充**：上游 1.6.0.6 经评估未合入。该版本改动集中在权限重构、日志审计、二次验证与点歌券派发等重复功能，且依赖新增迁移；按「重复功能保留社区版实现」原则关闭同步 PR，同步基线仍为 v1.6.0.5。
+
+v1.6.0.8（2026-12-06）带入的上游改动见上方「2026-12-06 同步上游 v1.6.0.8」：权限集中守卫、通用文件存储、播放控制与遥测开关。
+
+> 上游 1.6.0.6 经评估未合入。该版本改动集中在权限重构、日志审计、二次验证与点歌券派发等重复功能，且依赖新增迁移；按「重复功能保留社区版实现」原则关闭同步 PR。
 
 </details>
 
@@ -441,8 +502,8 @@ VoiceHub 是一个面向校园的广播站点歌系统（Nuxt 4 全栈应用）�
 | 站点外部地址 | 建议配置 `NUXT_PUBLIC_HOST`：密码重置链接与部分来源校验依赖；未配置时回退到后台 OAuth 回调地址，两者都没有时会拒绝发送重置邮件 |
 | compose 凭据 | compose 变体必须显式提供 `JWT_SECRET` 与 `DB_PASSWORD`，缺失会拒绝启动；密码请使用 URL 安全字符 |
 | 媒体/审核令牌（可选） | `MEDIA_TOKEN_SECRET`（默认复用 `JWT_SECRET`）；独立审核服务使用 `MODERATION_SERVICE_TOKEN` / `COMMUNITY_MODERATION_SERVICE_TOKEN`，两侧需一致 |
-| 非 root 运行 | Dockerfile 内置 `voicehub` 非 root 用户，容器不以 root 运行 |
-| 数据库迁移 | 新增多张审计/攻击日志/账号策略表，当前迁移数 72；迁移文件位于 `app/drizzle/migrations/`，升级时正常执行 `drizzle-kit migrate` 即可 |
+| 非 root 运行 | Dockerfile 运行时阶段以 `USER node`（uid 1000）运行，容器不以 root 运行 |
+| 数据库迁移 | 新增多张审计/攻击日志/账号策略表，当前迁移数 98；迁移文件位于 `app/drizzle/migrations/`，升级时正常执行 `drizzle-kit migrate` 即可 |
 
 ### <a id="回声社区内容审核服务可选" name="回声社区内容审核服务可选"></a>回声社区内容审核服务（可选）
 
@@ -1238,7 +1299,10 @@ OAuth 运行时配置统一保存在管理员后台数据库中；环境变量�
 VoiceHub/
 ├── .github/                   # GitHub 配置目录
 │   └── workflows/             # GitHub Actions 工作流
+│       ├── ai-pr-review.yml   # AI 代码审查
 │       ├── build-fpk.yml      # FnOS FPK 安装包构建
+│       ├── ci-summary.yml     # CI 汇总
+│       ├── codeql.yml         # CodeQL 安全扫描
 │       ├── db-migrate-test.yml # 空库全量数据库迁移校验
 │       ├── release.yml        # Release 发布流程
 │       ├── docker-build.yml   # Docker 镜像构建
