@@ -64,10 +64,34 @@ test('存储配置页显式导入并渲染通用组件与图标', () => {
   assertIncludes(storageManager, ["from '@lucide/vue'", "import { useLocale } from '~/utils/locale'"], '基础导入')
 })
 
+/**
+ * 去掉模板里的 Vue 注释，供"模板不硬编码中文文案"断言使用。
+ *
+ * 单遍扫描：注释整体跳过，不做"匹配到就删、删完再匹配"的反复替换，
+ * 避免删掉一段后把两侧字符拼出新的注释起始序列（`<!---->` 这类）造成误判。
+ */
+const stripTemplateComments = (source: string): string => {
+  let result = ''
+  let index = 0
+
+  while (index < source.length) {
+    const open = source.indexOf('<!--', index)
+    if (open === -1) {
+      result += source.slice(index)
+      break
+    }
+    result += source.slice(index, open)
+    const close = source.indexOf('-->', open + 4)
+    index = close === -1 ? source.length : close + 3
+  }
+
+  return result
+}
+
 test('配置页使用 storageManager 分区键，模板不硬编码中文文案', () => {
   assert.match(storageManager, /admin\.value\?\.storageManager/)
   const template = storageManager.slice(storageManager.indexOf('<template>'), storageManager.indexOf('</template>'))
-  const withoutComments = template.replace(/<!--[\s\S]*?-->/g, '')
+  const withoutComments = stripTemplateComments(template)
   assert.doesNotMatch(withoutComments, /[\u4e00-\u9fa5]/)
   assertIncludes(storageManager, [
     'locale.save',

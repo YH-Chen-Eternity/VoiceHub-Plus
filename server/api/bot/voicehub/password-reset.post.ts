@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import bcrypt from 'bcryptjs'
 import { defineEventHandler, getHeader, readBody, setResponseHeader } from 'h3'
 import { and, eq } from 'drizzle-orm'
 import { db } from '~/drizzle/db'
@@ -23,7 +24,11 @@ import { getClientIP } from '~~/server/utils/ip-utils'
 import { lockPermissionChanges } from '~~/server/utils/permission-admin'
 import { getRolePermissionTemplatesCached } from '~~/server/utils/system-settings-helper'
 
-const digest = (value: string) => createHash('sha256').update(value).digest('hex')
+// 机器人令牌只做等值比对，SHA-256 指纹足够；真正的口令一律走 bcrypt。
+const tokenFingerprint = (value: string) => createHash('sha256').update(value).digest('hex')
+// pendingToken 会回到机器人侧并可能被日志留存，不能放可快速还原的口令摘要，
+// 因此待确认口令用 bcrypt 校验值（与 userService 存库口径一致）。
+const PASSWORD_VERIFIER_COST = 12
 const invalidConfirmation = () => createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS,
   '确认无效或已过期，请重新发起密码重置')
 const invalidBotToken = () => createApiError(401, SERVER_ERROR_CODES.NOTIFICATION_AUTH_REQUIRED, '机器人令牌无效')
@@ -60,20 +65,25 @@ export default defineEventHandler(async (event) => {
   const violation = getPasswordPolicyViolation(password)
   if (violation) throw createApiError(400, violation.code, violation.message)
 
-  const challenge = { userId: binding.userId, umo, grantId: binding.passwordResetGrantId,
-    tokenVersion: account.tokenVersion, botTokenHash: digest(botToken), passwordHash: digest(password) }
+  const botTokenHash = tokenFingerprint(botToken)
   if (step === undefined || step === 'init') {
     return {
-      success: true, step: 'init', pendingToken: createAstrbotResetChallenge(challenge),
+      success: true, step: 'init',
+      pendingToken: createAstrbotResetChallenge({
+        userId: binding.userId, umo, grantId: binding.passwordResetGrantId,
+        tokenVersion: account.tokenVersion, botTokenHash,
+        passwordHash: await bcrypt.hash(password, PASSWORD_VERIFIER_COST)
+      }),
       expiresInSeconds: ASTRBOT_PASSWORD_RESET_TTL_SECONDS,
       message: '请在 5 分钟内回复「/广播 重置密码 确认 <新密码>」。'
     }
   }
 
   const pending = step === 'confirm' ? readAstrbotResetChallenge(pendingToken) : null
-  if (!pending || pending.userId !== challenge.userId || pending.umo !== challenge.umo ||
-    pending.grantId !== challenge.grantId || pending.tokenVersion !== challenge.tokenVersion ||
-    pending.botTokenHash !== challenge.botTokenHash || !equalAstrbotToken(pending.passwordHash, challenge.passwordHash)) {
+  if (!pending || pending.userId !== binding.userId || pending.umo !== umo ||
+    pending.grantId !== binding.passwordResetGrantId || pending.tokenVersion !== account.tokenVersion ||
+    pending.botTokenHash !== botTokenHash || typeof pending.passwordHash !== 'string' ||
+    !await bcrypt.compare(password, pending.passwordHash)) {
     await recordPasswordAudit(event, binding.userId, action, false, '机器人改密确认无效')
     throw invalidConfirmation()
   }

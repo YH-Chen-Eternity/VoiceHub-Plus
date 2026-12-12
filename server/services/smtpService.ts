@@ -24,6 +24,79 @@ const escapeHtml = (value: unknown): string => {
   return String(value).replace(/[&<>"']/g, (character) => HTML_ESCAPE_MAP[character] ?? character)
 }
 
+const PLAIN_TEXT_BLOCK_TAGS = /^(?:p|div|br|tr|li|h[1-6]|table|section|article|header|footer|blockquote|pre|ul|ol)$/i
+const PLAIN_TEXT_SKIP_TAGS = /^(?:script|style)$/i
+const PLAIN_TEXT_ENTITY_MAP: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' '
+}
+
+const decodePlainTextEntity = (entity: string): string => {
+  if (entity.startsWith('#')) {
+    const code = entity.startsWith('#x') || entity.startsWith('#X')
+      ? Number.parseInt(entity.slice(2), 16)
+      : Number.parseInt(entity.slice(1), 10)
+    return Number.isSafeInteger(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : ''
+  }
+  return PLAIN_TEXT_ENTITY_MAP[entity.toLowerCase()] ?? ''
+}
+
+/**
+ * 把 HTML 渲染成纯文本兜底。
+ *
+ * 单遍扫描：标签、注释、script/style 内容整体跳过，不做"删掉一段再重新解析"，
+ * 因此不会因为多字符序列被重新拼合而漏出标签（例如 `<scr<script>ipt>`）。
+ */
+const htmlToPlainText = (html: string): string => {
+  let text = ''
+  let index = 0
+
+  while (index < html.length) {
+    const next = html.indexOf('<', index)
+    if (next === -1) {
+      text += html.slice(index)
+      break
+    }
+    text += html.slice(index, next)
+
+    if (html.startsWith('<!--', next)) {
+      const commentEnd = html.indexOf('-->', next + 4)
+      index = commentEnd === -1 ? html.length : commentEnd + 3
+      continue
+    }
+
+    const tagEnd = html.indexOf('>', next)
+    if (tagEnd === -1) {
+      index = html.length
+      continue
+    }
+
+    const tagName = (html.slice(next + 1, tagEnd).replace(/^[/!]/, '').split(/[\s/]/)[0] ?? '')
+    if (PLAIN_TEXT_SKIP_TAGS.test(tagName)) {
+      // 只对 script/style 生效，tagName 已被白名单正则约束，无需构造动态正则
+      const rest = html.slice(tagEnd + 1)
+      const closing = rest.toLowerCase().indexOf('</' + tagName.toLowerCase())
+      const closingEnd = closing === -1 ? -1 : rest.indexOf('>', closing)
+      index = closingEnd === -1 ? html.length : tagEnd + 1 + closingEnd + 1
+      continue
+    }
+
+    if (PLAIN_TEXT_BLOCK_TAGS.test(tagName)) text += '\n'
+    index = tagEnd + 1
+  }
+
+  return text
+    .replace(/&(#x?[0-9a-f]+|[a-z][a-z0-9]*);/gi, (whole, entity: string) => decodePlainTextEntity(entity) || whole)
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\s*\n\s*/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
 const normalizeEmailActionUrl = (value: unknown): string | undefined => {
   if (typeof value !== 'string' || !value.trim()) return undefined
 
@@ -574,7 +647,7 @@ export class SmtpService {
       to,
       subject,
       html: finalHtml,
-      text: textContent || finalHtml.replace(/<[^>]*>/g, '') // 简单的HTML转文本
+      text: textContent || htmlToPlainText(finalHtml) // 纯文本兜底：单遍扫描，不做多字符删除
     }
 
     this.lastSendFailure = null

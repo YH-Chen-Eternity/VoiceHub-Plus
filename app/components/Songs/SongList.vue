@@ -860,9 +860,10 @@ watch(searchQuery, () => {
   emitListQueryDebounced({ page: 1, search: searchQuery.value.trim() })
 })
 
-// 切换排序方式后回到第一页，避免停留在超出新排序结果范围的页码
+// 切换排序方式后回到第一页并重新请求，避免停留在超出新排序结果范围的页码
 watch(sortBy, () => {
   currentPage.value = 1
+  emitListQuery({ page: 1 })
 })
 
 // 监听allSongsData变化，当数据真正加载完成时重新获取学期信息
