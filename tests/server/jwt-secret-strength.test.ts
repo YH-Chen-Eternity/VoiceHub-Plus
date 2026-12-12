@@ -8,7 +8,8 @@ import assert from 'node:assert/strict'
  * loadJwtSecret 每次调用都重新读取环境变量，所以这里可以逐条切换取值。
  */
 
-const VALID_SECRET = 'K7mQ2xR9tL4vN8bW1cZ6yH3jF5dS0gAe'
+// 占位值：只用于通过强度校验（>=32 位、字符种类 >=12），不是任何真实密钥
+const VALID_SECRET = 'test-fixture-value-not-a-credential-0123456789'
 
 // 模块加载时静态字段会执行一次校验，先放入合法值
 process.env.JWT_SECRET = VALID_SECRET
@@ -41,7 +42,7 @@ test('未配置或空值直接拒绝', () => {
 })
 
 test('长度不足 32 拒绝', () => {
-  withSecret('K7mQ2xR9tL4vN8bW1cZ6yH3jF5dS0gA', () => {
+  withSecret(VALID_SECRET.slice(0, 31), () => {
     assert.throws(() => loadJwtSecret(), /长度必须 >= 32/)
   })
 })

@@ -11,7 +11,8 @@ import { fileURLToPath } from 'node:url'
  * **模块加载阶段**就抛错——而不是等到首个认证请求（路由 chunk 懒加载）才校验。
  */
 
-const VALID_SECRET = 'K7mQ2xR9tL4vN8bW1cZ6yH3jF5dS0gAe'
+// 占位值：只用于通过强度校验（>=32 位、字符种类 >=12），不是任何真实密钥
+const VALID_SECRET = 'test-fixture-value-not-a-credential-0123456789'
 process.env.JWT_SECRET = VALID_SECRET
 
 const compiled = await build({

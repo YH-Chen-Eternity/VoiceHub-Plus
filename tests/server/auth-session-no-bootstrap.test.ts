@@ -10,7 +10,8 @@ import { fileURLToPath } from 'node:url'
  * 等于服务端从不校验令牌是否由自己签发过。现在只认 createAuthSession 写入的记录。
  */
 
-process.env.JWT_SECRET = 'K7mQ2xR9tL4vN8bW1cZ6yH3jF5dS0gAe'
+// 占位值：只用于通过强度校验（>=32 位、字符种类 >=12），不是任何真实密钥
+process.env.JWT_SECRET = 'test-fixture-value-not-a-credential-0123456789'
 
 const rootDir = fileURLToPath(new URL('../../', import.meta.url))
 const source = fileURLToPath(new URL('../../server/utils/auth-session.ts', import.meta.url))
