@@ -1209,7 +1209,3 @@ DELETE FROM auth_sessions WHERE login_method = 'legacy';
 - `glob@>=11.0.0 <12.0.0` → `14.0.7`：`workbox-build@7.4.0` 引入。`workbox-build` 只调用 `globSync` 的 `cwd`/`follow`/`ignore` 三个选项，glob 14 导出同名且三项语义一致，`getManifest` 实测正常。
 - `minimatch@>=7.0.0 <11.0.1` 与 `minimatch@>=11.0.6 <11.0.10` → `11.0.12`：`webdav`、`readdir-glob`、`eslint-plugin-import-x`、`glob@11.1.0` 引入。升级前后 8 组 pattern 匹配结果逐一一致。
 - `esbuild@~0.18.20` → `0.25.12`：`@esbuild-kit/core-utils@3.3.2` 引入（drizzle-kit 链路）。`drizzle-kit generate` 实测通过。
-
-**未处理**
-
-- `css-what` 三条 Dependabot 告警（2026-12-10 披露，修复版 `8.1.0`）：引入链为 `cheerio@1.2.0` → `cheerio-select@2.1.0` → `css-what ^6.1.0`。`css-what` 8.x 为 ESM-only 且要求 Node ≥ 20.19，而 `cheerio-select@2.1.0`（当前 latest）仍锁 `^6.1.0`，需连带把 `css-select` 升到 7.0.0，cheerio 生态尚未放出配套版本，暂不升级。仓库内仅 `server/utils/music-source-plugins/guest.js` 通过 `cheerio/slim` 解析第三方音源返回的 HTML，不直接使用 `css-what`。
