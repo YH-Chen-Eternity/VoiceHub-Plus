@@ -44,7 +44,7 @@
               <button
                 class="flex items-center justify-center gap-2 px-4 py-2 bg-bg-tertiary hover:bg-bg-quaternary text-success text-[11px] font-black rounded-lg border border-border-tertiary-50 transition-all active:scale-95 uppercase tracking-widest disabled:opacity-50 disabled:cursor-not-allowed"
                 @click="batchMarkPlayed"
-                :disabled="(loading || batchMarking) || !can('songs:write')"
+                :disabled="(loading || batchMarking) || !can('playback:mark-played')"
               >
                 <Check :size="14" class="text-success-70" /> {{ locale.actions.batchMarkPlayed }} ({{
                   selectedSongs.length
@@ -440,7 +440,7 @@
                 <Edit2 :size="14" />
               </button>
 
-              <button :disabled="!can('songs:write')"
+              <button :disabled="!can('playback:mark-played')"
                 v-if="!song.played"
                 class="flex items-center justify-center p-2 bg-bg-tertiary-50 text-success hover:bg-success hover:text-text-primary rounded-xl transition-all border border-border-tertiary-30 disabled:opacity-50 disabled:cursor-not-allowed"
                 :title="locale.actions.markPlayed"
@@ -550,7 +550,7 @@
           <button
             class="flex-1 flex items-center justify-center gap-2 h-12 bg-bg-tertiary hover:bg-bg-quaternary text-success rounded-xl border border-border-tertiary-50 transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
             @click="batchMarkPlayed"
-            :disabled="(loading || batchMarking) || !can('songs:write')"
+            :disabled="(loading || batchMarking) || !can('playback:mark-played')"
           >
             <Check :size="16" />
             <span class="text-[10px] font-bold">{{ locale.actions.batchMarkPlayed }}</span>
