@@ -19,7 +19,7 @@ import { eq } from 'drizzle-orm'
 import { db } from '~/drizzle/db'
 import { users } from '~/drizzle/schema'
 import { createApiError } from '~~/server/utils/apiError'
-import { getServerTimestamp } from '~~/server/utils/serverTime'
+import { getServerDate, getServerTimestamp } from '~~/server/utils/serverTime'
 import { delStoreIfValue, getStore, parseStoreJson, verifyStateCode } from '~~/server/utils/captchaStore'
 
 // 注销确认：邮箱验证码通过后进入 30 天宽限期（期间登录会自动撤销）
@@ -49,7 +49,7 @@ export default defineEventHandler(async (event) => {
   await delStoreIfValue(stateKey, raw!)
 
   // 时间口径：这些列是 timestamp without time zone，存 UTC 墙钟
-  const now = new Date()
+  const now = getServerDate()
   const scheduled = new Date(now.getTime() + GRACE_DAYS * 24 * 60 * 60 * 1000)
 
   await db

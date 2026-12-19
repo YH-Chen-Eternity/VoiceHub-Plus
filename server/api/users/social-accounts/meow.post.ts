@@ -3,6 +3,7 @@ import { db } from '~/drizzle/db'
 import { users } from '~/drizzle/schema'
 import { and, eq, ne } from 'drizzle-orm'
 
+import { getServerDate } from '~~/server/utils/serverTime'
 export default defineEventHandler(async (event) => {
   try {
     // 使用认证中间件提供的用户信息
@@ -65,7 +66,7 @@ export default defineEventHandler(async (event) => {
       .update(users)
       .set({
         meowNickname: nickname,
-        meowBoundAt: new Date()
+        meowBoundAt: getServerDate()
       })
       .where(eq(users.id, userId))
 

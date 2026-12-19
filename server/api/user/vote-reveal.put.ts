@@ -22,6 +22,7 @@ import { db } from '~/drizzle/db'
 import { users } from '~/drizzle/schema'
 import { createApiError } from '~~/server/utils/apiError'
 
+import { getServerDate } from '~~/server/utils/serverTime'
 const MODES = ['ASK', 'ANONYMOUS', 'REVEAL']
 
 // 保存我的点赞署名偏好
@@ -33,6 +34,6 @@ export default defineEventHandler(async (event) => {
   const mode = String(body?.voteRevealMode || '')
   if (!MODES.includes(mode)) throw createApiError(400, 'COMMON_INVALID_PARAMS', '参数错误')
 
-  await db.update(users).set({ voteRevealMode: mode, updatedAt: new Date() }).where(eq(users.id, user.id))
+  await db.update(users).set({ voteRevealMode: mode, updatedAt: getServerDate() }).where(eq(users.id, user.id))
   return { success: true, data: { voteRevealMode: mode } }
 })

@@ -2,6 +2,7 @@ import CryptoJS from 'crypto-js'
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { createError } from 'h3'
 
+import { getServerTimestamp } from './serverTime.ts'
 export interface OAuthState {
   target: string
   csrf: string
@@ -103,7 +104,7 @@ export const generateState = (
   const payload: OAuthState = {
     target: targetOrigin,
     csrf,
-    timestamp: Date.now(),
+    timestamp: getServerTimestamp(),
     provider,
     returnTo: getSafeOAuthReturnPath(returnTo),
     loginType
@@ -186,7 +187,7 @@ export const parseState = (
     const payload = JSON.parse(json)
 
     // 检查时间戳是否过期（例如：10分钟）
-    if (Date.now() - payload.timestamp > 10 * 60 * 1000) {
+    if (getServerTimestamp() - payload.timestamp > 10 * 60 * 1000) {
       console.error('OAuth state expired')
       return null
     }

@@ -9,6 +9,7 @@
 import { isIP } from 'node:net'
 import { buildRedisKey, getRedisClient } from './redis'
 
+import { getServerTimestamp } from './serverTime.ts'
 export interface IpLocation {
   country: string
   region: string
@@ -52,7 +53,7 @@ function privateLocation(): IpLocation {
 
 async function readCached(ip: string): Promise<{ hit: boolean; value: IpLocation | null }> {
   const memory = memoryCache.get(ip)
-  if (memory && memory.expiresAt > Date.now()) {
+  if (memory && memory.expiresAt > getServerTimestamp()) {
     return { hit: true, value: memory.value }
   }
   try {
@@ -61,7 +62,7 @@ async function readCached(ip: string): Promise<{ hit: boolean; value: IpLocation
     const raw = await redis.get(buildRedisKey('geoip', ip))
     if (raw == null) return { hit: false, value: null }
     const value = raw === 'null' ? null : (JSON.parse(raw) as IpLocation)
-    memoryCache.set(ip, { value, expiresAt: Date.now() + 6 * 60 * 60 * 1000 })
+    memoryCache.set(ip, { value, expiresAt: getServerTimestamp() + 6 * 60 * 60 * 1000 })
     return { hit: true, value }
   } catch {
     return { hit: false, value: null }
@@ -70,7 +71,7 @@ async function readCached(ip: string): Promise<{ hit: boolean; value: IpLocation
 
 async function writeCached(ip: string, value: IpLocation | null) {
   const ttl = value ? CACHE_TTL_SECONDS : FAILURE_CACHE_TTL_SECONDS
-  memoryCache.set(ip, { value, expiresAt: Date.now() + Math.min(ttl, 6 * 60 * 60) * 1000 })
+  memoryCache.set(ip, { value, expiresAt: getServerTimestamp() + Math.min(ttl, 6 * 60 * 60) * 1000 })
   try {
     const redis = await getRedisClient()
     if (!redis) return

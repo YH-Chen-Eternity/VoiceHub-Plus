@@ -12,7 +12,7 @@
  * 限制：内存状态仅当前实例有效，进程重启或多实例部署时不共享；
  * 上报超过 5 分钟未更新视为过期（播放端每 2 秒上报一次状态）。
  */
-import { getServerTimestamp } from './serverTime'
+import { getServerTimestamp } from './serverTime.ts'
 
 /** 社区「正在播放」只认这个角色的上报 */
 export const BROADCASTER_ROLE = 'BROADCASTER'

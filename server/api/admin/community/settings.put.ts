@@ -5,6 +5,7 @@ import { communitySettings } from '~/drizzle/schema'
 import { getCommunitySettings, requireCommunityAdmin } from '~~/server/utils/community'
 import { createApiError } from '~~/server/utils/apiError'
 
+import { getServerDate } from '~~/server/utils/serverTime'
 const HOST_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i
 const NAME_RE = /^[a-zA-Z0-9_-]{1,64}$/
 
@@ -19,7 +20,7 @@ export default defineEventHandler(async (event) => {
   const body = await readBody(event)
   const current = await getCommunitySettings()
 
-  const patch: Record<string, unknown> = { updatedAt: new Date() }
+  const patch: Record<string, unknown> = { updatedAt: getServerDate() }
 
   if (typeof body?.enabled === 'boolean') patch.enabled = body.enabled
   if (typeof body?.allowImages === 'boolean') patch.allowImages = body.allowImages

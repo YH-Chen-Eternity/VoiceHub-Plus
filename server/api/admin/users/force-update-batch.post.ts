@@ -19,6 +19,7 @@ import { createApiError } from '~~/server/utils/apiError'
 import { createSystemNotification } from '~~/server/services/notificationService'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
 
+import { getServerDate } from '~~/server/utils/serverTime'
 const batchSchema = z.object({
   userIds: z.array(z.number().int().positive()).min(1, '请至少选择一位用户').max(200, '单次最多 200 位用户'),
   password: z.boolean(),
@@ -89,7 +90,7 @@ export default defineEventHandler(async (event) => {
     .set({
       forcePasswordChange: password,
       forceUsernameChange: username,
-      updatedAt: new Date()
+      updatedAt: getServerDate()
     })
     .where(inArray(users.id, allowed))
 

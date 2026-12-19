@@ -55,10 +55,11 @@ export default defineEventHandler(async (event) => {
       })
     }
   } catch (error: any) {
+    if (typeof error?.statusCode === 'number' && error.statusCode < 500) throw error
     console.error('下载备份文件失败:', error)
     throw createError({
-      statusCode: error.statusCode || 500,
-      message: error.message || '下载备份文件失败'
+      statusCode: 500,
+      message: '下载备份文件失败'
     })
   }
 })

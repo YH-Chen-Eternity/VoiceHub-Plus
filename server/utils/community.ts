@@ -18,6 +18,7 @@ import { createApiError } from './apiError'
 import { getRolePagesCached } from './rolePagesSettings'
 import { CONFIGURABLE_ROLES, resolveEffectivePages } from '~~/types/rolePages'
 
+import { getServerDate, getServerTimestamp } from './serverTime.ts'
 export const COMMUNITY_REVIEWER_ROLE = 'REVIEWER'
 export const COMMUNITY_BROADCASTER_ROLE = 'BROADCASTER'
 export const COMMUNITY_POST_STATUS = {
@@ -313,7 +314,7 @@ export function resolveCommunityBanState(
     | { banned?: boolean | null; bannedUntil?: Date | string | null; banReason?: string | null }
     | null
     | undefined,
-  now = new Date()
+  now = getServerDate()
 ): CommunityBanState {
   if (!profile?.banned) return { muted: false, permanent: false, until: null, reason: null }
   if (profile.bannedUntil && new Date(profile.bannedUntil) <= now) {
@@ -340,7 +341,7 @@ export async function ensureCommunityProfile(userId: number) {
     if (!state.muted && existing[0].banned) {
       await db
         .update(communityProfiles)
-        .set({ banned: false, bannedUntil: null, banReason: null, updatedAt: new Date() })
+        .set({ banned: false, bannedUntil: null, banReason: null, updatedAt: getServerDate() })
         .where(eq(communityProfiles.userId, userId))
       return { ...existing[0], banned: false, bannedUntil: null, banReason: null }
     }
@@ -415,7 +416,7 @@ export async function applyCommunityViolation(
     sourceId: options.sourceId ?? null,
     reason: options.reason ?? null
   })
-  const since = new Date(Date.now() - THIRTY_DAYS_MS)
+  const since = new Date(getServerTimestamp() - THIRTY_DAYS_MS)
   const [{ value: rollingCount }] = await tx
     .select({ value: sql<number>`count(*)::int` })
     .from(communityViolations)
@@ -429,7 +430,7 @@ export async function applyCommunityViolation(
     .update(communityProfiles)
     .set({
       violationCount: Number(rollingCount || 0),
-      updatedAt: new Date()
+      updatedAt: getServerDate()
     })
     .where(eq(communityProfiles.userId, authorId))
     .returning()
@@ -446,14 +447,14 @@ export async function applyCommunityViolation(
     banReason = `近 30 天累计 ${violationCount} 次违规，永久禁言`
   } else if (violationCount >= 3 && !currentState.muted) {
     banned = true
-    bannedUntil = new Date(Date.now() + THIRTY_DAYS_MS)
+    bannedUntil = new Date(getServerTimestamp() + THIRTY_DAYS_MS)
     banReason = `近 30 天累计 ${violationCount} 次违规，禁言 30 天`
   }
 
   if (banned !== profile?.banned || bannedUntil !== profile?.bannedUntil) {
     await tx
       .update(communityProfiles)
-      .set({ banned, bannedUntil, banReason, updatedAt: new Date() })
+      .set({ banned, bannedUntil, banReason, updatedAt: getServerDate() })
       .where(eq(communityProfiles.userId, authorId))
   }
 

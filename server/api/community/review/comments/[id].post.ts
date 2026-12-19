@@ -14,6 +14,7 @@ import { dispatchCommunityCommentMentionNotifications } from '~~/server/utils/co
 import { createApiError } from '~~/server/utils/apiError'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
 
+import { getServerDate } from '~~/server/utils/serverTime'
 export default defineEventHandler(async (event) => {
   const user = requireCommunityReviewer(event)
   await assertReviewPageAccess(user, 'community-comment-review')
@@ -82,7 +83,7 @@ export default defineEventHandler(async (event) => {
       .set({
         status: 'APPROVED',
         reviewedBy: user.id,
-        reviewedAt: new Date(),
+        reviewedAt: getServerDate(),
         reviewNote: note || null
       })
       .where(eq(communityComments.id, commentId))
@@ -125,7 +126,7 @@ export default defineEventHandler(async (event) => {
       .set({
         status: 'REJECTED',
         reviewedBy: user.id,
-        reviewedAt: new Date(),
+        reviewedAt: getServerDate(),
         reviewNote: note || null
       })
       .where(and(eq(communityComments.id, commentId), eq(communityComments.status, 'PENDING')))

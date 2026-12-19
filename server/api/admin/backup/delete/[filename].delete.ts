@@ -54,10 +54,11 @@ export default defineEventHandler(async (event) => {
       filename
     }
   } catch (error: any) {
+    if (typeof error?.statusCode === 'number' && error.statusCode < 500) throw error
     console.error('删除备份文件失败:', error)
     throw createError({
-      statusCode: error.statusCode || 500,
-      message: error.message || '删除备份文件失败'
+      statusCode: 500,
+      message: '删除备份文件失败'
     })
   }
 })

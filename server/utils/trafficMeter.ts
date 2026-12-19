@@ -20,6 +20,7 @@
  */
 import { buildRedisKey, getRedisClient } from './redis'
 
+import { getServerDate } from './serverTime.ts'
 const DAY_TTL_SECONDS = 400 * 24 * 3600
 const SHANGHAI_OFFSET_MS = 8 * 3600 * 1000
 
@@ -28,7 +29,7 @@ function errorMessage(error: unknown): string {
 }
 
 /** 北京時間的 YYYYMMDD。 */
-function beijingDayKey(date = new Date()): string {
+function beijingDayKey(date = getServerDate()): string {
   return new Date(date.getTime() + SHANGHAI_OFFSET_MS)
     .toISOString()
     .slice(0, 10)
@@ -36,7 +37,7 @@ function beijingDayKey(date = new Date()): string {
 }
 
 /** 當月已過的每一天（含今天），不產生未來日期。 */
-function monthDayKeys(now = new Date()): string[] {
+function monthDayKeys(now = getServerDate()): string[] {
   const shifted = new Date(now.getTime() + SHANGHAI_OFFSET_MS)
   const year = shifted.getUTCFullYear()
   const month = shifted.getUTCMonth()

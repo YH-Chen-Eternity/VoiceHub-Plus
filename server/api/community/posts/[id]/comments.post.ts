@@ -21,6 +21,7 @@ import {
   moderateCommunityPostWithService
 } from '~~/server/utils/communityModerationService'
 
+import { getServerTimestamp } from '~~/server/utils/serverTime'
 function cleanText(input: unknown): string {
   // 过滤正文里的控制字符（保留 \t / \n / \r）；此正则由旧实现沿用，屏蔽 ESLint 的 no-control-regex 误报
   return (
@@ -135,7 +136,7 @@ export default defineEventHandler(async (event) => {
 
   if (settings.moderationEnabled && isCommunityModerationServiceConfigured()) {
     const result = await moderateCommunityPostWithService({
-      postId: `comment-${user.id}-${Date.now()}-${randomUUID().slice(0, 8)}`,
+      postId: `comment-${user.id}-${getServerTimestamp()}-${randomUUID().slice(0, 8)}`,
       text: content,
       imageUrls: [],
       settings

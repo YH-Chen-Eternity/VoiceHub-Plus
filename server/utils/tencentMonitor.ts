@@ -24,6 +24,7 @@
 import { createHash, createHmac } from 'node:crypto'
 import axios from 'axios'
 
+import { getServerDate, getServerTimestamp } from './serverTime.ts'
 const SECRET_ID = String(process.env.TENCENT_SECRET_ID || '').trim()
 const SECRET_KEY = String(process.env.TENCENT_SECRET_KEY || '').trim()
 const HOST = String(
@@ -43,7 +44,7 @@ const SHANGHAI_OFFSET_MS = 8 * 3600 * 1000
 
 let lastWarnAt = 0
 function warnThrottled(...args: unknown[]) {
-  const now = Date.now()
+  const now = getServerTimestamp()
   if (now - lastWarnAt < WARN_INTERVAL_MS) return
   lastWarnAt = now
   console.warn(...args)
@@ -129,7 +130,7 @@ async function fetchTraffic(
     payloadObject.Instances = [{ Dimensions: dimensions }]
   }
   const payload = JSON.stringify(payloadObject)
-  const timestamp = Math.floor(Date.now() / 1000)
+  const timestamp = Math.floor(getServerTimestamp() / 1000)
   const authorization = buildAuthorization(payload, timestamp)
 
   try {
@@ -179,7 +180,7 @@ export async function getCosOfficialTraffic(): Promise<CosOfficialTraffic> {
   }
   if (!SECRET_ID || !SECRET_KEY) return empty
 
-  const now = new Date()
+  const now = getServerDate()
   const [today, month] = await Promise.all([
     fetchTraffic(beijingStartOfDay(now), now, 3600),
     fetchTraffic(beijingStartOfMonth(now), now, 86400)

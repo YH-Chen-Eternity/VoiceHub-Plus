@@ -5,6 +5,7 @@
 import { createHash, createHmac, randomUUID } from 'node:crypto'
 import type { CommunitySettingsRow } from './community'
 
+import { getServerDate } from './serverTime.ts'
 const GREEN_VERSION = '2022-03-02'
 const PASS_LABELS = new Set(['nonLabel', 'pass', 'normal'])
 
@@ -46,7 +47,7 @@ async function callAliyunGreen(
     ServiceParameters: JSON.stringify(serviceParameters)
   })
   const hashedPayload = sha256Hex(body)
-  const xAcsDate = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z')
+  const xAcsDate = getServerDate().toISOString().replace(/\.\d{3}Z$/, 'Z')
   const nonce = randomUUID()
 
   const headers: Record<string, string> = {

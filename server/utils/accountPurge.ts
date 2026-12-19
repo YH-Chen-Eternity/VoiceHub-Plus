@@ -26,7 +26,7 @@ import {
   users,
   votes
 } from '~/drizzle/schema'
-import { getServerTimestamp } from '~~/server/utils/serverTime'
+import { getServerDate, getServerTimestamp } from '~~/server/utils/serverTime'
 import { getStore, setStore } from '~~/server/utils/captchaStore'
 
 /**
@@ -111,7 +111,7 @@ export async function purgeExpiredDeletions(options: { force?: boolean } = {}): 
           await smtp.initializeSmtpConfig()
           await smtp.renderAndSend(row.email, 'account.deletion.completed', {
             username: row.username,
-            deletedAt: new Date().toLocaleString('zh-CN', { hour12: false })
+            deletedAt: getServerDate().toLocaleString('zh-CN', { hour12: false })
           })
         } catch (error: any) {
           console.error(`[账号清理] #${row.id} 发送注销完成邮件失败:`, error)
@@ -143,7 +143,7 @@ export async function purgeExpiredDeletions(options: { force?: boolean } = {}): 
             status: 'withdrawn',
             deletionRequestedAt: null,
             deletionScheduledAt: null,
-            updatedAt: new Date()
+            updatedAt: getServerDate()
           })
           .where(eq(users.id, row.id))
         anonymized += 1

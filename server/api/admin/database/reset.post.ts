@@ -107,7 +107,7 @@ async function resetAutoIncrementSequences() {
       }
     } catch (error: any) {
       console.warn(`重置 ${table.name} 表序列失败: ${error.message}`)
-      results.push({ table: table.name, success: false, error: error.message })
+      results.push({ table: table.name, success: false, error: '重置序列失败' })
     }
   }
   return results
@@ -275,7 +275,7 @@ export default defineEventHandler(async (event) => {
       console.error('重置数据库失败:', error)
       throw createError({
         statusCode: 500,
-        message: `重置数据库失败：${error.message}`
+        message: '重置数据库失败'
       })
     }
 
@@ -290,9 +290,10 @@ export default defineEventHandler(async (event) => {
 
     return resetResults
   } catch (error: any) {
+    if (typeof error?.statusCode === 'number' && error.statusCode < 500) throw error
     throw createError({
-      statusCode: error.statusCode || 500,
-      message: error.message || '服务器内部错误'
+      statusCode: 500,
+      message: '服务器内部错误'
     })
   }
 })

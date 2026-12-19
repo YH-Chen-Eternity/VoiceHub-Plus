@@ -5,8 +5,6 @@ import { isSafeBackupFilename } from '~~/server/utils/backup-filename'
 
 export default defineEventHandler(async (event) => {
   try {
-    const user = event.context.user
-
     const filename = getRouterParam(event, 'filename')
 
     if (!filename) {
@@ -49,14 +47,13 @@ export default defineEventHandler(async (event) => {
     // 读取并返回文件内容
     const fileContent = await fs.readFile(filepath)
 
-    console.log(`管理员 ${user.username} 下载了备份文件: ${filename}`)
-
     return fileContent
   } catch (error: any) {
+    if (typeof error?.statusCode === 'number' && error.statusCode < 500) throw error
     console.error('下载备份文件失败:', error)
     throw createError({
-      statusCode: error.statusCode || 500,
-      message: error.message || '下载备份文件失败'
+      statusCode: 500,
+      message: '下载备份文件失败'
     })
   }
 })

@@ -14,6 +14,7 @@ import { getIPBlockRemainingTime, isIPBlocked } from '~~/server/services/securit
 import { getClientIP } from '~~/server/utils/ip-utils'
 import { verifyApiKey } from '~~/server/utils/apiKeyUtils'
 
+import { getServerDate, getServerTimestamp } from '~~/server/utils/serverTime'
 const truncateResponseBody = (responseBody: any, maxLength = 10000) => {
   try {
     const json = JSON.stringify(responseBody)
@@ -98,7 +99,7 @@ export default defineEventHandler(async (event) => {
     return
   }
 
-  const startTime = Date.now()
+  const startTime = getServerTimestamp()
   const method = getMethod(event)
   const userAgent = getHeader(event, 'user-agent') || ''
   console.log(`[API Auth Middleware] 开始处理开放API请求: ${method} ${pathname}`)
@@ -116,7 +117,7 @@ export default defineEventHandler(async (event) => {
       ipAddress,
       userAgent,
       statusCode: 423,
-      responseTimeMs: Date.now() - startTime,
+      responseTimeMs: getServerTimestamp() - startTime,
       errorMessage: `IP地址已被限制访问，剩余时间: ${remainingTime}分钟`
     })
 
@@ -143,7 +144,7 @@ export default defineEventHandler(async (event) => {
       ipAddress,
       userAgent,
       statusCode: 401,
-      responseTimeMs: Date.now() - startTime
+      responseTimeMs: getServerTimestamp() - startTime
     })
 
     return sendError(
@@ -200,7 +201,7 @@ export default defineEventHandler(async (event) => {
         ipAddress,
         userAgent,
         statusCode: HTTP_STATUS.UNAUTHORIZED,
-        responseTimeMs: Date.now() - startTime,
+        responseTimeMs: getServerTimestamp() - startTime,
         errorMessage: API_ERROR_MESSAGES[API_ERROR_CODES.INVALID_API_KEY]
       })
 
@@ -218,7 +219,7 @@ export default defineEventHandler(async (event) => {
         ipAddress,
         userAgent,
         statusCode: HTTP_STATUS.FORBIDDEN,
-        responseTimeMs: Date.now() - startTime,
+        responseTimeMs: getServerTimestamp() - startTime,
         errorMessage: API_ERROR_MESSAGES[API_ERROR_CODES.API_KEY_DISABLED]
       })
 
@@ -235,7 +236,7 @@ export default defineEventHandler(async (event) => {
         ipAddress,
         userAgent,
         statusCode: HTTP_STATUS.FORBIDDEN,
-        responseTimeMs: Date.now() - startTime,
+        responseTimeMs: getServerTimestamp() - startTime,
         errorMessage: API_ERROR_MESSAGES[API_ERROR_CODES.API_KEY_EXPIRED]
       })
 
@@ -255,7 +256,7 @@ export default defineEventHandler(async (event) => {
         ipAddress,
         userAgent,
         statusCode: HTTP_STATUS.FORBIDDEN,
-        responseTimeMs: Date.now() - startTime,
+        responseTimeMs: getServerTimestamp() - startTime,
         errorMessage: '开放接口未配置权限映射'
       })
       throw createError({ statusCode: HTTP_STATUS.FORBIDDEN, message: '该开放接口未配置权限映射' })
@@ -285,7 +286,7 @@ export default defineEventHandler(async (event) => {
         ipAddress,
         userAgent,
         statusCode: HTTP_STATUS.FORBIDDEN,
-        responseTimeMs: Date.now() - startTime,
+        responseTimeMs: getServerTimestamp() - startTime,
         errorMessage: `${API_ERROR_MESSAGES[API_ERROR_CODES.INSUFFICIENT_PERMISSIONS]}: ${requiredPermission}`
       })
 
@@ -299,9 +300,9 @@ export default defineEventHandler(async (event) => {
     await db
       .update(apiKeys)
       .set({
-        lastUsedAt: new Date(),
+        lastUsedAt: getServerDate(),
         usageCount: sql`${apiKeys.usageCount} + 1`,
-        updatedAt: new Date()
+        updatedAt: getServerDate()
       })
       .where(eq(apiKeys.id, apiKeyRecord.id))
     console.log('[API Auth Middleware] API Key使用统计原子更新完成')
@@ -314,7 +315,7 @@ export default defineEventHandler(async (event) => {
         method,
         pathname,
         HTTP_STATUS.OK,
-        Date.now() - startTime,
+        getServerTimestamp() - startTime,
         ipAddress,
         getHeader(event, 'user-agent') || 'Unknown'
       )
@@ -340,7 +341,7 @@ export default defineEventHandler(async (event) => {
         method,
         pathname,
         statusCode,
-        Date.now() - startTime,
+        getServerTimestamp() - startTime,
         ipAddress,
         userAgent,
         redactSensitiveFields(requestBody ? JSON.stringify(requestBody) : undefined),

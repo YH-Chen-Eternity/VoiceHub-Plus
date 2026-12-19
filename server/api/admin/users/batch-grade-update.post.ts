@@ -3,6 +3,7 @@ import { users } from '~/drizzle/schema'
 import { inArray } from 'drizzle-orm'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
 
+import { getServerDate } from '~~/server/utils/serverTime'
 export default defineEventHandler(async (event) => {
   try {
     // 验证请求方法
@@ -118,7 +119,7 @@ export default defineEventHandler(async (event) => {
       try {
         const updateData: any = {
           grade: targetGrade,
-          updatedAt: new Date()
+          updatedAt: getServerDate()
         }
 
         // 如果不保持班级不变，可以在这里添加班级更新逻辑

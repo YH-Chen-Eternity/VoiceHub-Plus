@@ -5,6 +5,7 @@ import { communityBoards } from '~/drizzle/schema'
 import { requireCommunityAdmin } from '~~/server/utils/community'
 import { createApiError } from '~~/server/utils/apiError'
 
+import { getServerDate } from '~~/server/utils/serverTime'
 export default defineEventHandler(async (event) => {
   requireCommunityAdmin(event)
   const boardId = Number(getRouterParam(event, 'id'))
@@ -12,7 +13,7 @@ export default defineEventHandler(async (event) => {
     throw createApiError(400, 'COMMUNITY_BOARD_INVALID', '板块参数不正确')
   }
   const body = await readBody(event)
-  const patch: Record<string, unknown> = { updatedAt: new Date() }
+  const patch: Record<string, unknown> = { updatedAt: getServerDate() }
 
   if (body?.name !== undefined) {
     const name = String(body.name).trim().slice(0, 30)

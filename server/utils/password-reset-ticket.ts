@@ -8,6 +8,7 @@
 
 import { createHmac, timingSafeEqual } from 'node:crypto'
 
+import { getServerTimestamp } from './serverTime.ts'
 /**
  * 找回密码第二步的通行票据。
  *
@@ -27,7 +28,7 @@ function signingKey(): string | null {
   return secret ? `${secret}::password-reset-ticket` : null
 }
 
-export function issueResetTicket(username: string, now: number = Date.now()): string {
+export function issueResetTicket(username: string, now: number = getServerTimestamp()): string {
   const key = signingKey()
   if (!key) throw new Error('JWT_SECRET environment variable is not set')
 
@@ -39,7 +40,7 @@ export function issueResetTicket(username: string, now: number = Date.now()): st
 export function verifyResetTicket(
   ticket: unknown,
   username: string,
-  now: number = Date.now()
+  now: number = getServerTimestamp()
 ): boolean {
   try {
     const key = signingKey()

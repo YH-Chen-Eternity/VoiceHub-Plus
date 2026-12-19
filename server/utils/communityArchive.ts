@@ -19,6 +19,7 @@ import {
 import { createApiError } from './apiError'
 import { deleteMediaFiles } from './mediaStorage'
 
+import { getServerDate } from './serverTime.ts'
 type CommunityActor = {
   id: number
   name?: string | null
@@ -86,7 +87,7 @@ export async function restoreArchivedCommunityContent(params: {
   if (!Number.isInteger(id) || id <= 0) {
     throw createApiError(400, 'COMMUNITY_ARCHIVE_INVALID', '归档记录参数不正确')
   }
-  const now = new Date()
+  const now = getServerDate()
 
   if (type === 'post') {
     return db.transaction(async (tx) => {
@@ -228,7 +229,7 @@ export async function softDeleteCommunityPost(params: {
     await assertCommunityBoardAccess(actor, post.boardId)
   }
 
-  const now = new Date()
+  const now = getServerDate()
   const purgeAt = buildPurgeAt(now)
   const reason = String(params.reason || '').trim().slice(0, 200) || null
 
@@ -298,7 +299,7 @@ export async function softDeleteCommunityComment(params: {
     await assertCommunityBoardAccess(actor, row.boardId)
   }
 
-  const now = new Date()
+  const now = getServerDate()
   const purgeAt = buildPurgeAt(now)
   const reason = String(params.reason || '').trim().slice(0, 200) || null
 
@@ -373,7 +374,7 @@ export async function purgeExpiredCommunityContent(): Promise<{
   posts: number
   comments: number
 }> {
-  const now = new Date()
+  const now = getServerDate()
   const expiredPosts = await db
     .select({ id: communityPosts.id })
     .from(communityPosts)

@@ -16,6 +16,7 @@ import { createApiError } from '~~/server/utils/apiError'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
 import { safeQuery, setOpsBoardNoStore } from '../_shared'
 
+import { getServerDate, getServerTimestamp } from '~~/server/utils/serverTime'
 // 三張表都有 createdAt 欄位；以 any 承接可避開 union 表型別的泛型衝突，
 // 實際查詢仍由 drizzle 以參數化 SQL 執行（lt 綁定 Date 參數）。
 const TARGETS: { key: string; label: string; table: any }[] = [
@@ -46,7 +47,7 @@ export default defineEventHandler(async (event) => {
   }
   // 未明確傳 dryRun:false 時一律只預覽不刪除。
   const dryRun = body?.dryRun !== false
-  const cutoff = new Date(Date.now() - days * 24 * 3600 * 1000)
+  const cutoff = new Date(getServerTimestamp() - days * 24 * 3600 * 1000)
 
   const counts: Record<string, number> = {}
   for (const target of TARGETS) {
@@ -90,7 +91,7 @@ export default defineEventHandler(async (event) => {
   })
   console.info(
     '[ops-board][audit]',
-    JSON.stringify({ action, at: new Date().toISOString(), days, dryRun, counts, total })
+    JSON.stringify({ action, at: getServerDate().toISOString(), days, dryRun, counts, total })
   )
 
   return {

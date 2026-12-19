@@ -23,6 +23,7 @@ import https from 'node:https'
 import { readFileSync } from 'node:fs'
 import axios from 'axios'
 
+import { getServerTimestamp } from './serverTime.ts'
 const BASE = String(process.env.SAFELINE_API_BASE || 'https://127.0.0.1:9443').replace(/\/+$/, '')
 const TOKEN = String(
   process.env.SAFELINE_API_TOKEN || process.env.X_SLCE_API_TOKEN || ''
@@ -33,7 +34,7 @@ const WARN_INTERVAL_MS = 60_000
 
 let lastWarnAt = 0
 function warnThrottled(...args: unknown[]) {
-  const now = Date.now()
+  const now = getServerTimestamp()
   if (now - lastWarnAt < WARN_INTERVAL_MS) return
   lastWarnAt = now
   console.warn(...args)

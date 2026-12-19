@@ -7,6 +7,7 @@ import { requireCommunityAdmin } from '~~/server/utils/community'
 import { createApiError } from '~~/server/utils/apiError'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
 
+import { getServerDate } from '~~/server/utils/serverTime'
 /** 管理员置顶/取消置顶帖子：POST /api/admin/community/posts/:id/pin，body { pinned: boolean } */
 export default defineEventHandler(async (event) => {
   requireCommunityAdmin(event)
@@ -20,7 +21,7 @@ export default defineEventHandler(async (event) => {
 
   const [updated] = await db
     .update(communityPosts)
-    .set({ pinned, updatedAt: new Date() })
+    .set({ pinned, updatedAt: getServerDate() })
     .where(eq(communityPosts.id, postId))
     .returning({ id: communityPosts.id, pinned: communityPosts.pinned })
 

@@ -14,6 +14,7 @@
  */
 import postgres from 'postgres'
 
+import { getServerTimestamp } from './serverTime.ts'
 type SafelineClient = ReturnType<typeof postgres>
 
 const CONNECTION_STRING = String(process.env.SAFELINE_PG_URL || '').trim()
@@ -30,7 +31,7 @@ function errorMessage(error: unknown): string {
 }
 
 function warnThrottled(...args: unknown[]) {
-  const now = Date.now()
+  const now = getServerTimestamp()
   if (now - lastWarnAt < WARN_INTERVAL_MS) return
   lastWarnAt = now
   console.warn(...args)
@@ -67,12 +68,12 @@ function getClient(): SafelineClient | null {
  */
 export function isSafelineAvailable(): boolean {
   if (!CONNECTION_STRING) return false
-  if (Date.now() < downUntil) return false
+  if (getServerTimestamp() < downUntil) return false
   return Boolean(getClient())
 }
 
 export function markSafelineDown(error: unknown) {
-  downUntil = Date.now() + DOWN_COOLDOWN_MS
+  downUntil = getServerTimestamp() + DOWN_COOLDOWN_MS
   warnThrottled('[safeline-pg] 查詢失敗，30 秒內降級:', errorMessage(error))
 }
 

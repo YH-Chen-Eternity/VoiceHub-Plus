@@ -109,7 +109,7 @@ function buildModerationResolver(params: {
           : []
       const result = await moderateCommunityPostWithService({
         // 帖子尚未入库，使用带用户、随机后缀与组序号的临时业务 ID 做审核链路追踪
-        postId: `community-${userId}-${Date.now()}-${randomUUID().slice(0, 8)}-${groupIndex}`,
+        postId: `community-${userId}-${getServerTimestamp()}-${randomUUID().slice(0, 8)}-${groupIndex}`,
         text: content,
         imageUrls,
         settings

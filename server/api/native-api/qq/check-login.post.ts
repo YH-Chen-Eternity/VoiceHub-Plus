@@ -69,9 +69,10 @@ export default defineEventHandler(async (event) => {
       }
     }
   } catch (error: any) {
+    console.warn('[qq/check-login] 检查 QQ 登录状态失败:', error?.message || error)
     throw createError({
       statusCode: 502,
-      message: error?.message || '检查 QQ 登录状态失败'
+      message: '检查 QQ 登录状态失败'
     })
   }
 })

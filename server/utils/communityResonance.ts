@@ -15,6 +15,7 @@ import {
   getCommunityUserIdentity
 } from './community'
 
+import { getServerDate } from './serverTime.ts'
 export const COMMUNITY_RESONANCE_LEVELS = [
   {
     threshold: 50,
@@ -166,7 +167,7 @@ async function equipResonanceTitle(userId: number, titleId: number, level: Reson
   }
   await db
     .update(communityProfiles)
-    .set({ equippedTitleId: titleId, updatedAt: new Date() })
+    .set({ equippedTitleId: titleId, updatedAt: getServerDate() })
     .where(eq(communityProfiles.userId, userId))
 }
 
@@ -220,7 +221,7 @@ async function awardPair(
   songs: DirectionalSongs,
   titleId: number
 ) {
-  const now = new Date()
+  const now = getServerDate()
   const mutualCount = Math.min(sentCount, receivedCount)
 
   const sides = [

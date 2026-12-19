@@ -75,6 +75,7 @@ export default defineEventHandler(async (event) => {
     return csv
   } catch (err: any) {
     console.error('导出点歌券失败', err)
-    throw createError({ statusCode: err.statusCode || 500, message: err.message || '导出点歌券失败' })
+    if (typeof err?.statusCode === 'number' && err.statusCode < 500) throw err
+    throw createError({ statusCode: 500, message: '导出点歌券失败' })
   }
 })

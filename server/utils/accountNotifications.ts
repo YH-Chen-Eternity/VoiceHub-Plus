@@ -21,6 +21,7 @@ import { users } from '~/drizzle/schema'
 import { getStore, setStore } from '~~/server/utils/captchaStore'
 import { SmtpService } from '~~/server/services/smtpService'
 
+import { getServerDate } from './serverTime.ts'
 /**
  * 账号类通知邮件统一入口。
  * 约定：邮件发送失败绝不影响主流程，只记日志。
@@ -60,7 +61,7 @@ export async function sendAccountEmail(
 }
 
 /** 格式化时间（UTC 墙钟口径下的本地展示，统一由服务端给出，避免模板里做逻辑） */
-export function formatMailTime(date = new Date()): string {
+export function formatMailTime(date = getServerDate()): string {
   try {
     return date.toLocaleString('zh-CN', { hour12: false })
   } catch {

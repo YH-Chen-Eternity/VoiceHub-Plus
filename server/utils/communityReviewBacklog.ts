@@ -8,6 +8,7 @@ import { db } from '~/drizzle/db'
 import { communityBoardReviewers, communityComments, communityPosts, users } from '~/drizzle/schema'
 import { SmtpService } from '~~/server/services/smtpService'
 
+import { getServerTimestamp } from './serverTime.ts'
 export const REVIEW_BACKLOG_THRESHOLD = 5
 const NOTIFY_THROTTLE_MS = 6 * 60 * 60 * 1000
 
@@ -112,7 +113,7 @@ export async function notifyReviewBacklog(): Promise<boolean> {
   if (!recipients.size) return false
 
   const smtp = SmtpService.getInstance()
-  const now = Date.now()
+  const now = getServerTimestamp()
   let sent = 0
   for (const [, email] of recipients) {
     const last = lastNotifiedAt.get(email) || 0

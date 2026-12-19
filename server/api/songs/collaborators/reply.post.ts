@@ -6,6 +6,7 @@ import { createCollaborationResponseNotification } from '~~/server/services/noti
 import { createApiError } from '~~/server/utils/apiError'
 import { getClientIP } from '~~/server/utils/ip-utils'
 
+import { getServerDate } from '~~/server/utils/serverTime'
 export default defineEventHandler(async (event) => {
   const user = event.context.user
   if (!user) {
@@ -44,7 +45,7 @@ export default defineEventHandler(async (event) => {
       .update(songCollaborators)
       .set({
         status,
-        updatedAt: new Date()
+        updatedAt: getServerDate()
       })
       .where(eq(songCollaborators.id, collabRecord.id))
 

@@ -121,6 +121,7 @@ export default defineEventHandler(async (event) => {
     }
   } catch (err: any) {
     console.error('创建点歌券失败', err)
-    throw createError({ statusCode: err.statusCode || 500, message: err.message || '创建点歌券失败' })
+    if (typeof err?.statusCode === 'number' && err.statusCode < 500) throw err
+    throw createError({ statusCode: 500, message: '创建点歌券失败' })
   }
 })

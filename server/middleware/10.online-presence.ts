@@ -24,6 +24,7 @@ import { defineEventHandler, getRequestURL } from 'h3'
 import { getClientIP } from '../utils/ip-utils'
 import { buildRedisKey, getRedisClient } from '../utils/redis'
 
+import { getServerTimestamp } from '~~/server/utils/serverTime'
 const WINDOW_MS = 5 * 60 * 1000
 const CLEANUP_INTERVAL_MS = 30 * 1000
 const QPS_KEY_TTL_SECONDS = 120
@@ -79,7 +80,7 @@ export default defineEventHandler((event) => {
   // 取樣完全非阻塞：Redis 狀態不影響請求延遲與成功率。
   void (async () => {
     try {
-      await sample(getClientIP(event), Date.now())
+      await sample(getClientIP(event), getServerTimestamp())
     } catch {
       // 取樣失敗不影響業務
     }

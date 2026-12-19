@@ -9,6 +9,7 @@ import {
 } from '~~/server/utils/community'
 import { createApiError } from '~~/server/utils/apiError'
 
+import { getServerDate, getServerTimestamp } from '~~/server/utils/serverTime'
 export default defineEventHandler(async (event) => {
   requireCommunityAdmin(event)
   const userId = Number(getRouterParam(event, 'id'))
@@ -31,7 +32,7 @@ export default defineEventHandler(async (event) => {
   const action = String(body?.action || '').toLowerCase()
   const reason = String(body?.reason || '').trim().slice(0, 200) || null
 
-  let patch: Record<string, unknown> = { updatedAt: new Date() }
+  let patch: Record<string, unknown> = { updatedAt: getServerDate() }
   let message = ''
 
   if (action === 'reset-violations') {
@@ -49,7 +50,7 @@ export default defineEventHandler(async (event) => {
       ...patch,
       banned: true,
       bannedUntil:
-        Number.isFinite(days) && days > 0 ? new Date(Date.now() + days * 24 * 60 * 60 * 1000) : null,
+        Number.isFinite(days) && days > 0 ? new Date(getServerTimestamp() + days * 24 * 60 * 60 * 1000) : null,
       banReason: reason || '管理员禁言'
     }
     message = Number.isFinite(days) && days > 0 ? `已禁言 ${Math.trunc(days)} 天` : '已永久禁言'

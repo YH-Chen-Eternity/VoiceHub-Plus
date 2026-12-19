@@ -21,6 +21,7 @@ import { db } from '~/drizzle/db'
 import { opsBoardOnlineSamples } from '~/drizzle/schema'
 import { buildRedisKey, getRedisClient } from '~~/server/utils/redis'
 
+import { getServerTimestamp } from '~~/server/utils/serverTime'
 const SAMPLE_INTERVAL_MS = 60 * 1000
 const PRESENCE_WINDOW_MS = 5 * 60 * 1000
 // 365 天正好覆盖看板「一年」区间；每分钟一条约 52.5 万行、20MB 上下。
@@ -32,7 +33,7 @@ async function sampleOnce(): Promise<void> {
   const redis = await getRedisClient()
   if (!redis) return
 
-  const now = Date.now()
+  const now = getServerTimestamp()
   const online = Number(
     await redis.zCount(buildRedisKey('online', 'presence'), now - PRESENCE_WINDOW_MS, now)
   )
@@ -50,7 +51,7 @@ async function sampleOnce(): Promise<void> {
 }
 
 async function purgeOldSamples(): Promise<void> {
-  const cutoff = Date.now() - RETENTION_DAYS * 24 * 60 * 60 * 1000
+  const cutoff = getServerTimestamp() - RETENTION_DAYS * 24 * 60 * 60 * 1000
   await db.delete(opsBoardOnlineSamples).where(lt(opsBoardOnlineSamples.bucketAt, cutoff))
 }
 

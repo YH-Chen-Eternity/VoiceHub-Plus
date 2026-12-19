@@ -17,18 +17,19 @@ import { db } from '~/drizzle/db'
 import { systemSettings } from '~/drizzle/schema'
 import type { RolePagesConfig } from '~~/types/rolePages'
 
+import { getServerTimestamp } from './serverTime.ts'
 const TTL_MS = 60_000
 
 let cache: { at: number; value: RolePagesConfig | null } | null = null
 
 export async function getRolePagesCached(): Promise<RolePagesConfig | null> {
-  if (cache && Date.now() - cache.at < TTL_MS) return cache.value
+  if (cache && getServerTimestamp() - cache.at < TTL_MS) return cache.value
   const rows = await db
     .select({ rolePages: systemSettings.rolePages })
     .from(systemSettings)
     .limit(1)
   const value = rows[0]?.rolePages ?? null
-  cache = { at: Date.now(), value }
+  cache = { at: getServerTimestamp(), value }
   return value
 }
 
