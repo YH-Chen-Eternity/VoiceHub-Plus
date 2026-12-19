@@ -1,6 +1,7 @@
 import { apiKeyPermissions, apiKeys, db, users } from '~/drizzle/db'
 import { eq } from 'drizzle-orm'
 
+import { getServerDate } from '~~/server/utils/serverTime'
 /**
  * 获取API Key详情
  * GET /api/admin/api-keys/[id]
@@ -58,7 +59,7 @@ export default defineEventHandler(async (event) => {
     const permissions = permissionsResult.map((p) => p.permission)
 
     // 计算状态
-    const isExpired = apiKey.expiresAt ? new Date() > apiKey.expiresAt : false
+    const isExpired = apiKey.expiresAt ? getServerDate() > apiKey.expiresAt : false
     const status = !apiKey.isActive ? 'inactive' : isExpired ? 'expired' : 'active'
 
     return {

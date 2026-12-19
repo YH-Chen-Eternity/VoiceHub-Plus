@@ -8,6 +8,7 @@ import {
 } from '~~/server/services/cardCodeAssignmentService'
 import { CARD_CODE_STATUSES } from '../../../card-codes/statuses'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
+import { rethrowSanitizedError } from '~~/server/utils/apiError'
 
 export default defineEventHandler(async (event) => {
   const user = event.context.user
@@ -124,8 +125,6 @@ export default defineEventHandler(async (event) => {
 
     return { success: true, data: updated }
   } catch (err: any) {
-    console.error('更新点歌券失败:', err)
-    if (err.statusCode) throw err
-    throw createError({ statusCode: 500, message: err.message || '更新失败' })
+    rethrowSanitizedError(err, '更新失败', '更新点歌券失败:')
   }
 })

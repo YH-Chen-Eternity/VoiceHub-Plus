@@ -20,9 +20,10 @@ import { db } from '~/drizzle/db'
 import { users } from '~/drizzle/schema'
 import { createApiError } from '~~/server/utils/apiError'
 
+import { getServerDate } from '~~/server/utils/serverTime'
 // 撤销注销申请（登录时也会自动撤销）；reason 用于邮件说明撤销来源
 export async function cancelAccountDeletion(userId: number, reason = '用户主动撤销') {
-  const now = new Date()
+  const now = getServerDate()
   const [row] = await db
     .select({ email: users.email, username: users.username, status: users.status })
     .from(users)

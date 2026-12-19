@@ -27,6 +27,7 @@ import {
   SAFELINE_COUNTRY_NAMES
 } from './safelineEnums'
 
+import { getServerTimestamp } from './serverTime.ts'
 function attackTypeName(code: number): string {
   return SAFELINE_ATTACK_TYPES[code] ?? `类型 ${code}`
 }
@@ -77,7 +78,7 @@ async function resolveTable(candidates: string[]): Promise<string | null> {
   }
   // 雷池升級後表名可能變更。靜默降級會讓「資料源不可用」被誤判成「沒有攻擊」，
   // 因此留一條節流告警供監控發現。
-  const now = Date.now()
+  const now = getServerTimestamp()
   if (now - lastTableWarnAt > 60_000) {
     lastTableWarnAt = now
     console.warn('[ops-board][safeline] 候選統計表都不存在，雷池聚合降級:', candidates.join(', '))

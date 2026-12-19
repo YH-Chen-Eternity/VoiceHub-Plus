@@ -19,6 +19,7 @@ import { gte, sql, type SQL, type SQLWrapper } from 'drizzle-orm'
 import { db } from '~/drizzle/db'
 import { requireAdmin } from '~~/server/utils/requireAdmin'
 
+import { getServerTimestamp } from '~~/server/utils/serverTime'
 export type OpsRange = '24h' | '7d' | '30d' | '1y' | 'all'
 export const OPS_RANGES: OpsRange[] = ['24h', '7d', '30d', '1y', 'all']
 
@@ -53,7 +54,7 @@ export function parseOpsRange(event: H3Event): OpsRangeInfo {
     : '24h'
   return {
     range,
-    startTime: range === 'all' ? null : new Date(Date.now() - RANGE_MS[range]),
+    startTime: range === 'all' ? null : new Date(getServerTimestamp() - RANGE_MS[range]),
     bucketMs: RANGE_BUCKET_MS[range]
   }
 }
@@ -86,7 +87,7 @@ export async function safeQuery<T>(
 }
 
 /** 產生連續時間軸桶（補零後前端可直接畫圖）。 */
-export function seriesBuckets(info: OpsRangeInfo, now = Date.now()): number[] {
+export function seriesBuckets(info: OpsRangeInfo, now = getServerTimestamp()): number[] {
   const span = info.startTime
     ? Math.max(1, now - info.startTime.getTime())
     : ALL_FALLBACK_SPAN_MS
@@ -102,7 +103,7 @@ export function seriesBuckets(info: OpsRangeInfo, now = Date.now()): number[] {
 }
 
 /** 查詢跨度秒數，供 qps 估算；all 以最近 30 天為展示跨度。 */
-export function rangeDurationSeconds(info: OpsRangeInfo, now = Date.now()): number {
+export function rangeDurationSeconds(info: OpsRangeInfo, now = getServerTimestamp()): number {
   const start = info.startTime ? info.startTime.getTime() : now - ALL_FALLBACK_SPAN_MS
   return Math.max(1, Math.round((now - start) / 1000))
 }

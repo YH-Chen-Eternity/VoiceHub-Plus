@@ -4,6 +4,7 @@ import { lt } from 'drizzle-orm'
 import { db } from '~/drizzle/db'
 import { communityGuestViews } from '~/drizzle/schema'
 
+import { getServerTimestamp } from './serverTime.ts'
 /**
  * 游客（未登录）浏览量去重。
  *
@@ -88,7 +89,7 @@ export async function recordGuestViews(event: H3Event, postIds: number[]): Promi
   if (!ids.length) return []
   try {
     const guestHash = hashGuestId(getOrCreateGuestId(event))
-    const hourBucket = Math.floor(Date.now() / HOUR_MS)
+    const hourBucket = Math.floor(getServerTimestamp() / HOUR_MS)
     const inserted = await db
       .insert(communityGuestViews)
       .values(ids.map((postId) => ({ postId, guestHash, hourBucket })))
@@ -103,7 +104,7 @@ export async function recordGuestViews(event: H3Event, postIds: number[]): Promi
 /** 清理过期的游客浏览桶（保留最近 2 小时），供归档清理任务低调用 */
 export async function purgeExpiredGuestViews(): Promise<number> {
   try {
-    const cutoff = Math.floor((Date.now() - 2 * HOUR_MS) / HOUR_MS)
+    const cutoff = Math.floor((getServerTimestamp() - 2 * HOUR_MS) / HOUR_MS)
     const removed = await db
       .delete(communityGuestViews)
       .where(lt(communityGuestViews.hourBucket, cutoff))

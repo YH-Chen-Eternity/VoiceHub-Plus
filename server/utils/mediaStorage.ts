@@ -1,6 +1,7 @@
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 
+import { getServerTimestamp } from './serverTime.ts'
 /**
  * 社区 / 公告图片的私有文件存储。
  *
@@ -65,7 +66,7 @@ async function writeAtomic(relativePath: string, data: Buffer): Promise<void> {
   const full = resolveWithinRoot(relativePath)
   if (!full) throw new Error('MEDIA_STORAGE_PATH_INVALID')
   await mkdir(dirname(full), { recursive: true, mode: DIR_MODE })
-  const tmp = `${full}.${process.pid}.${Date.now()}.tmp`
+  const tmp = `${full}.${process.pid}.${getServerTimestamp()}.tmp`
   try {
     await writeFile(tmp, data, { mode: FILE_MODE, flag: 'wx' })
     await rename(tmp, full)

@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import { getServerTimestamp } from './serverTime'
+import { getServerTimestamp } from './serverTime.ts'
 
 const DEFAULT_TTL_MS = 10 * 60 * 1000
 

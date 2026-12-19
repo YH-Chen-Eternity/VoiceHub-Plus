@@ -11,6 +11,7 @@ import { requireOpsBoardViewer } from '~~/server/utils/opsBoardViewer'
 import { buildRedisKey, getRedisClient } from '~~/server/utils/redis'
 import { parseOpsRange, safeQuery, setOpsBoardNoStore } from './_shared'
 
+import { getServerTimestamp } from '~~/server/utils/serverTime'
 const WINDOW_MS = 5 * 60 * 1000
 const SAMPLE_SECONDS = 5
 
@@ -90,7 +91,7 @@ export default defineEventHandler(async (event) => {
     const redis = await getRedisClient()
     if (!redis) return unavailable
 
-    const now = Date.now()
+    const now = getServerTimestamp()
     const presence = buildRedisKey('online', 'presence')
     const online = await redis.zCount(presence, now - WINDOW_MS, now)
 

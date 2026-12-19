@@ -1,5 +1,6 @@
 import { databaseManager } from '~~/server/utils/database-manager'
 
+import { getServerDate } from '~~/server/utils/serverTime'
 export default defineEventHandler(async () => {
   try {
     // 使用改进的数据库管理器获取性能指标
@@ -7,7 +8,7 @@ export default defineEventHandler(async () => {
 
     return {
       ...performanceMetrics,
-      timestamp: new Date().toISOString()
+      timestamp: getServerDate().toISOString()
     }
   } catch (error: any) {
     if (error.statusCode === 401) {

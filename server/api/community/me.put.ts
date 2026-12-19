@@ -5,12 +5,13 @@ import { communityProfiles, communityTitles, communityUserTitles, songs } from '
 import { ensureCommunityProfile, requireCommunityUser } from '~~/server/utils/community'
 import { createApiError } from '~~/server/utils/apiError'
 
+import { getServerDate } from '~~/server/utils/serverTime'
 export default defineEventHandler(async (event) => {
   const user = requireCommunityUser(event)
   await ensureCommunityProfile(user.id)
   const body = await readBody(event)
 
-  const patch: Record<string, unknown> = { updatedAt: new Date() }
+  const patch: Record<string, unknown> = { updatedAt: getServerDate() }
 
   if (body && Object.prototype.hasOwnProperty.call(body, 'favoriteSongId')) {
     if (body.favoriteSongId == null || body.favoriteSongId === '') {

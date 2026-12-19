@@ -21,12 +21,13 @@ import { announcements } from '~/drizzle/schema'
 import { createApiError } from '~~/server/utils/apiError'
 import { isSafePublicUrl } from '~~/server/utils/publicUrl'
 
+import { getServerDate } from '~~/server/utils/serverTime'
 export default defineEventHandler(async (event) => {
   const id = Number(event.context.params?.id || getRouterParam(event, 'id'))
   if (!Number.isInteger(id) || id <= 0) throw createApiError(400, 'COMMON_INVALID_PARAMS', '参数错误')
 
   const body = await readBody(event)
-  const patch: Record<string, unknown> = { updatedAt: new Date() }
+  const patch: Record<string, unknown> = { updatedAt: getServerDate() }
 
   if (body?.type !== undefined) patch.type = body.type === 'IMAGE' ? 'IMAGE' : 'TEXT'
   if (body?.text !== undefined) patch.text = String(body.text || '').trim() || null

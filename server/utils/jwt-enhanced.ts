@@ -3,6 +3,7 @@
 import jwt from 'jsonwebtoken'
 import { randomUUID } from 'node:crypto'
 
+import { getServerTimestamp } from './serverTime.ts'
 // 简化的JWT载荷接口
 export interface JWTPayload {
   userId: number
@@ -195,7 +196,7 @@ export class JWTEnhanced {
     const decoded = this.getTokenInfo(token)
     if (!decoded || !decoded.exp) return true
 
-    const now = Math.floor(Date.now() / 1000)
+    const now = Math.floor(getServerTimestamp() / 1000)
     return decoded.exp <= now
   }
 
@@ -206,7 +207,7 @@ export class JWTEnhanced {
     const decoded = this.getTokenInfo(token)
     if (!decoded || !decoded.exp) return 0
 
-    const now = Math.floor(Date.now() / 1000)
+    const now = Math.floor(getServerTimestamp() / 1000)
     return Math.max(0, decoded.exp - now)
   }
 

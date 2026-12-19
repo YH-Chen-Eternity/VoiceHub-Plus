@@ -18,6 +18,7 @@ import { createApiError } from '~~/server/utils/apiError'
 import { createSystemNotification } from '~~/server/services/notificationService'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
 
+import { getServerDate } from '~~/server/utils/serverTime'
 export default defineEventHandler(async (event) => {
   const operator = event.context.user
 
@@ -68,7 +69,7 @@ export default defineEventHandler(async (event) => {
     .set({
       forcePasswordChange: forcePassword,
       forceUsernameChange: forceUsername,
-      updatedAt: new Date()
+      updatedAt: getServerDate()
     })
     .where(eq(users.id, targetId))
 

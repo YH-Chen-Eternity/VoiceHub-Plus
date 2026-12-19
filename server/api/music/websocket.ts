@@ -1,4 +1,5 @@
 import { createError, defineEventHandler, getQuery } from 'h3'
+import { randomUUID } from 'node:crypto'
 import { db, users } from '~/drizzle/db'
 import { eq } from 'drizzle-orm'
 import { JWTEnhanced } from '~~/server/utils/jwt-enhanced'
@@ -6,6 +7,7 @@ import { resolveRequirePasswordChange } from '~~/server/utils/system-settings-he
 import { createApiError } from '~~/server/utils/apiError'
 import { isServerlessRuntime } from '~~/server/utils/serverless-runtime'
 
+import { getServerTimestamp } from '~~/server/utils/serverTime'
 // 存储WebSocket连接
 const musicConnections = new Map<string, any>()
 
@@ -156,7 +158,7 @@ export default defineEventHandler(async (event) => {
   }
 
   // 生成连接ID
-  const connectionId = `music_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
+  const connectionId = `music_${getServerTimestamp()}_${randomUUID()}`
 
   // 设置SSE头
   const response = event.node.res
@@ -176,7 +178,7 @@ export default defineEventHandler(async (event) => {
       data: {
         connectionId,
         userId,
-        timestamp: Date.now()
+        timestamp: getServerTimestamp()
       }
     })}\n\n`
   )
@@ -229,7 +231,7 @@ export default defineEventHandler(async (event) => {
       response.write(
         `data: ${JSON.stringify({
           type: 'heartbeat',
-          data: { timestamp: Date.now() }
+          data: { timestamp: getServerTimestamp() }
         })}\n\n`
       )
     } catch (error) {

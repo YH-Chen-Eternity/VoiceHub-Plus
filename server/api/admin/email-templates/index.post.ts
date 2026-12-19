@@ -3,6 +3,7 @@ import { emailTemplates } from '~/drizzle/schema'
 import { eq } from 'drizzle-orm'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
 
+import { getServerDate } from '~~/server/utils/serverTime'
 export default defineEventHandler(async (event) => {
   if (getMethod(event) !== 'POST') {
     throw createError({ statusCode: 405, message: '方法不被允许' })
@@ -21,7 +22,7 @@ export default defineEventHandler(async (event) => {
   if (exist.length) {
     const res = await db
       .update(emailTemplates)
-      .set({ name, subject, html, updatedAt: new Date(), updatedByUserId: user.id })
+      .set({ name, subject, html, updatedAt: getServerDate(), updatedByUserId: user.id })
       .where(eq(emailTemplates.key, key))
       .returning()
     await recordAdminAudit(event, 'email-template.update', {

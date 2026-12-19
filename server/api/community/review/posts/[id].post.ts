@@ -13,6 +13,7 @@ import {
 import { createApiError } from '~~/server/utils/apiError'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
 
+import { getServerDate } from '~~/server/utils/serverTime'
 export default defineEventHandler(async (event) => {
   const user = requireCommunityReviewer(event)
   await assertReviewPageAccess(user, 'community-review')
@@ -76,9 +77,9 @@ export default defineEventHandler(async (event) => {
       .set({
         status: 'APPROVED',
         reviewedBy: user.id,
-        reviewedAt: new Date(),
+        reviewedAt: getServerDate(),
         reviewNote: note || null,
-        updatedAt: new Date()
+        updatedAt: getServerDate()
       })
       .where(eq(communityPosts.id, postId))
 
@@ -102,9 +103,9 @@ export default defineEventHandler(async (event) => {
       .set({
         status: 'REJECTED',
         reviewedBy: user.id,
-        reviewedAt: new Date(),
+        reviewedAt: getServerDate(),
         reviewNote: note || null,
-        updatedAt: new Date()
+        updatedAt: getServerDate()
       })
       .where(and(eq(communityPosts.id, postId), eq(communityPosts.status, 'PENDING')))
       .returning({ id: communityPosts.id })

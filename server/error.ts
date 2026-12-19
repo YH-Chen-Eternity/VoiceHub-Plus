@@ -3,6 +3,7 @@
 import type { H3Event } from 'h3'
 import { getRequestHeader, getRequestURL, send, setResponseHeaders, setResponseStatus } from 'h3'
 
+import { getServerDate } from '~~/server/utils/serverTime'
 /**
  * 全局错误处理脱敏处理器（2026-10-23 安全加固 M-4）
  *
@@ -67,7 +68,7 @@ function logSanitizedError(error: any, event: H3Event): void {
       message: error?.message,
       cause: error?.cause instanceof Error ? error.cause.message : undefined,
       stack: error?.stack,
-      timestamp: new Date().toISOString()
+      timestamp: getServerDate().toISOString()
     })
   } catch {
     // 日志本身失败不能影响错误响应

@@ -27,6 +27,7 @@
 import { createHash, createHmac } from 'node:crypto'
 import axios from 'axios'
 
+import { getServerTimestamp } from './serverTime.ts'
 /** 每次调用时读取 env（而非模块加载时缓存），避免运行时改动不生效。 */
 function readConfig() {
   return {
@@ -54,7 +55,7 @@ let cache: { at: number; data: LighthouseTrafficPackage } | null = null
 let lastWarnAt = 0
 
 function warnThrottled(...args: unknown[]) {
-  const now = Date.now()
+  const now = getServerTimestamp()
   if (now - lastWarnAt < WARN_INTERVAL_MS) return
   lastWarnAt = now
   console.warn(...args)
@@ -145,10 +146,10 @@ export async function getLighthouseTrafficPackage(): Promise<LighthouseTrafficPa
     warnThrottled(`[lighthouse-traffic] 缺少必填 env：${missingEnv.join(' / ')}，流量包查詢降級`)
     return { ...EMPTY }
   }
-  if (cache && Date.now() - cache.at < CACHE_TTL_MS) return cache.data
+  if (cache && getServerTimestamp() - cache.at < CACHE_TTL_MS) return cache.data
 
   const payload = JSON.stringify({ InstanceIds: [cfg.INSTANCE_ID] })
-  const timestamp = Math.floor(Date.now() / 1000)
+  const timestamp = Math.floor(getServerTimestamp() / 1000)
   const authorization = buildAuthorization(cfg, payload, timestamp)
   // 規範化 endpoint：HOST 若被誤配成含路徑/協議的值，收斂為 origin，避免拼接出異常地址
   let endpoint: string
@@ -194,7 +195,7 @@ export async function getLighthouseTrafficPackage(): Promise<LighthouseTrafficPa
       periodEnd: pkg.EndTime ? String(pkg.EndTime) : null,
       instanceId: cfg.INSTANCE_ID
     }
-    cache = { at: Date.now(), data }
+    cache = { at: getServerTimestamp(), data }
     return data
   } catch (error) {
     warnThrottled('[lighthouse-traffic] DescribeInstancesTrafficPackages 失敗，降級:', errorMessage(error))

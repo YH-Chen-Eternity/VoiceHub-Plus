@@ -1,8 +1,7 @@
 /* Modified by YH-Chen-Eternity on 2026-10-23 */
 
 // Modified by YH-Chen on 2026-10-17
-import { getServerTimestamp } from './serverTime'
-
+import { getServerTimestamp } from './serverTime.ts'
 // 简易的内存限流器实现，带有最大容量限制防止内存溢出
 // 如果项目扩展为多实例/Serverless，建议替换为 Redis 或基于数据库的实现
 
@@ -166,7 +165,7 @@ export async function checkDistributedRateLimit(
       throw new Error('Redis 分布式限流服务当前不可用')
     }
   } catch (error: any) {
-    const now = Date.now()
+    const now = getServerTimestamp()
     if (now - lastRedisErrorLogTime >= REDIS_ERROR_LOG_INTERVAL_MS) {
       console.error('[RateLimit] Redis 限流失败，已回退到内存限流', error)
       lastRedisErrorLogTime = now

@@ -3,6 +3,7 @@ import { db } from '~/drizzle/db'
 import { users } from '~/drizzle/schema'
 import { createApiError } from '~~/server/utils/apiError'
 
+import { getServerDate } from '~~/server/utils/serverTime'
 // 切换「我的点赞列表是否对其他同学可见」
 export default defineEventHandler(async (event) => {
   const user = event.context.user
@@ -15,7 +16,7 @@ export default defineEventHandler(async (event) => {
 
   await db
     .update(users)
-    .set({ likesVisible: body.likesVisible, updatedAt: new Date() })
+    .set({ likesVisible: body.likesVisible, updatedAt: getServerDate() })
     .where(eq(users.id, user.id))
 
   return { success: true, likesVisible: body.likesVisible }

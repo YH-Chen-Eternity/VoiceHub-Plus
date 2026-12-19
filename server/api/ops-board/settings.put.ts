@@ -8,6 +8,7 @@ import { createApiError } from '~~/server/utils/apiError'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
 import { setOpsBoardNoStore, writeOpsBoardSettings } from './_shared'
 
+import { getServerDate } from '~~/server/utils/serverTime'
 export default defineEventHandler(async (event) => {
   requireSuperAdmin(event)
   setOpsBoardNoStore(event)
@@ -58,7 +59,7 @@ export default defineEventHandler(async (event) => {
   })
   console.info(
     '[ops-board][audit]',
-    JSON.stringify({ action: 'OPS_BOARD_SETTINGS_UPDATE', at: new Date().toISOString(), changes })
+    JSON.stringify({ action: 'OPS_BOARD_SETTINGS_UPDATE', at: getServerDate().toISOString(), changes })
   )
 
   return { ok: true, settings: result.settings }

@@ -15,6 +15,7 @@ import { db } from '~/drizzle/db'
 import { songBlacklists } from '~/drizzle/schema'
 import { resolveSongTypes, matchBlacklistLanguage, matchBlacklistGenre } from './song-type-resolver'
 
+import { getServerTimestamp } from './serverTime.ts'
 export type BlacklistHit = {
   type: 'song' | 'keyword' | 'language' | 'genre'
   value: string | null
@@ -31,7 +32,7 @@ const CACHE_TTL_MS = 10_000
 let cache: { at: number; items: BlacklistItem[] } | null = null
 
 async function getActiveBlacklistItems(): Promise<BlacklistItem[]> {
-  const now = Date.now()
+  const now = getServerTimestamp()
   if (cache && now - cache.at < CACHE_TTL_MS) return cache.items
   const rows = await db
     .select({

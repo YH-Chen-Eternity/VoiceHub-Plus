@@ -23,6 +23,7 @@ import { nameChangeRequests, users } from '~/drizzle/schema'
 import { createApiError } from '~~/server/utils/apiError'
 import { validateUsernameFormat } from '~~/server/utils/username-policy'
 
+import { getServerDate } from '~~/server/utils/serverTime'
 // 修改登录用户名（2026-10-23 起仅保留用户名修改；真实姓名自助修改功能已下线）
 // 策略：格式校验（禁中文/禁纯数字/限长）→ 唯一性校验 → 即时生效，无需审核。
 // 修改成功后同步清除管理员下发的「强制更新用户名」标记，并写入历史记录。
@@ -56,7 +57,7 @@ export default defineEventHandler(async (event) => {
   // 即时生效，无需审核；同时清除管理员下发的「强制更新用户名」标记
   await db
     .update(users)
-    .set({ username: rawValue, forceUsernameChange: false, updatedAt: new Date() })
+    .set({ username: rawValue, forceUsernameChange: false, updatedAt: getServerDate() })
     .where(eq(users.id, user.id))
 
   const [row] = await db
@@ -68,7 +69,7 @@ export default defineEventHandler(async (event) => {
       newName: rawValue,
       status: 'APPROVED',
       reviewedBy: user.id,
-      reviewedAt: new Date()
+      reviewedAt: getServerDate()
     })
     .returning()
 

@@ -19,6 +19,7 @@ import { setHeader } from 'h3'
 import { CONFIGURABLE_ROLES, ROLE_PAGES_SCHEMA_VERSION, sanitizeRolePages, type RolePagesConfig } from '~~/types/rolePages'
 import { invalidateRolePagesCache } from '~~/server/utils/rolePagesSettings'
 
+import { getServerDate } from '~~/server/utils/serverTime'
 export default defineEventHandler(async (event) => {
   requireSuperAdmin(event)
   setHeader(event, 'Cache-Control', 'no-store')
@@ -75,7 +76,7 @@ export default defineEventHandler(async (event) => {
 
   const updated = await db
     .update(systemSettings)
-    .set({ rolePages: merged, updatedAt: new Date() })
+    .set({ rolePages: merged, updatedAt: getServerDate() })
     .where(eq(systemSettings.id, rows[0].id))
     .returning({ rolePages: systemSettings.rolePages })
 

@@ -24,6 +24,7 @@ import { SERVER_ERROR_CODES } from '~~/server/config/constants'
 import { getClientIP } from '~~/server/utils/ip-utils'
 import { checkDistributedRateLimit } from '~~/server/utils/rateLimiter'
 
+import { getServerTimestamp } from '~~/server/utils/serverTime'
 /**
  * 播放直链解析（服务端 + 缓存）
  *
@@ -45,7 +46,7 @@ const PRUNE_THRESHOLD = 800
 
 function pruneCache() {
   if (cache.size < PRUNE_THRESHOLD) return
-  const now = Date.now()
+  const now = getServerTimestamp()
   for (const [key, entry] of cache) {
     if (entry.expireAt <= now) cache.delete(key)
   }
@@ -169,7 +170,7 @@ export default defineEventHandler(async (event) => {
 
   const key = `${platform}:${musicId}:${Number.isFinite(quality) ? quality : 4}`
   const cached = cache.get(key)
-  if (cached && cached.expireAt > Date.now()) {
+  if (cached && cached.expireAt > getServerTimestamp()) {
     return { success: true, data: { url: wrapNeteaseProxy(cached.url), source: cached.source, cached: true } }
   }
 
@@ -183,7 +184,7 @@ export default defineEventHandler(async (event) => {
     const hit = await attempt()
     if (hit) {
       pruneCache()
-      cache.set(key, { ...hit, expireAt: Date.now() + CACHE_TTL })
+      cache.set(key, { ...hit, expireAt: getServerTimestamp() + CACHE_TTL })
       return { success: true, data: { url: wrapNeteaseProxy(hit.url), source: hit.source, cached: false } }
     }
   }

@@ -4,8 +4,7 @@ import {
   getConnectionPoolStatus,
   getDatabaseMetrics
 } from './database-health'
-import { getServerTimestamp } from './serverTime'
-
+import { getServerDate, getServerTimestamp } from './serverTime.ts'
 /**
  * 数据库管理器
  */
@@ -45,7 +44,7 @@ export class DatabaseManager {
       }
     }
 
-    const startTime = Date.now()
+    const startTime = getServerTimestamp()
     try {
       // 获取连接状态
       const connectionStatus = await getConnectionStatus()
@@ -53,11 +52,11 @@ export class DatabaseManager {
       // 执行简单查询测试连接
       await db.execute(sql`SELECT 1 as health_check`)
 
-      const latency = Date.now() - startTime
+      const latency = getServerTimestamp() - startTime
       const result = {
         status: true,
         latency,
-        timestamp: new Date(),
+        timestamp: getServerDate(),
         connectionStatus: connectionStatus.status
       }
 
@@ -70,11 +69,11 @@ export class DatabaseManager {
 
       return result
     } catch (error: any) {
-      const latency = Date.now() - startTime
+      const latency = getServerTimestamp() - startTime
       const result = {
         status: false,
         latency,
-        timestamp: new Date(),
+        timestamp: getServerDate(),
         connectionStatus: 'error',
         error: error instanceof Error ? error.message : 'Unknown error'
       }

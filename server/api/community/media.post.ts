@@ -16,6 +16,7 @@ import {
 import { findReusableMediaAsset, hashMediaData } from '~~/server/utils/mediaDedup'
 import { deleteMediaFiles, saveMediaFiles } from '~~/server/utils/mediaStorage'
 
+import { getServerTimestamp } from '~~/server/utils/serverTime'
 // 每日累计上传张数上限：并行上传 / 断点续传重试 / 多图发帖的通用防滥用兜底。
 // 与「是否开启多图批量拆帖」无关，所有用户统一口径；
 // 秒传复用（同一用户相同图片）不新增记录、不消耗额度。
@@ -31,7 +32,7 @@ export default defineEventHandler(async (event) => {
 
   // 发稿员（CONTRIBUTOR）豁免每日上传张数限流；禁言/格式/内容校验一律保留
   if (!isCommunityRateLimitExempt(user)) {
-    const since = new Date(Date.now() - 24 * 60 * 60 * 1000)
+    const since = new Date(getServerTimestamp() - 24 * 60 * 60 * 1000)
     const used = await db
       .select({ value: count() })
       .from(mediaAssets)

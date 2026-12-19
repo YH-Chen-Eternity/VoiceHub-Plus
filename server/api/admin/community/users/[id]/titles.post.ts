@@ -5,6 +5,7 @@ import { communityProfiles, communityTitles, communityUserTitles } from '~/drizz
 import { requireCommunityAdmin } from '~~/server/utils/community'
 import { createApiError } from '~~/server/utils/apiError'
 
+import { getServerDate } from '~~/server/utils/serverTime'
 export default defineEventHandler(async (event) => {
   const admin = event.context.user
   requireCommunityAdmin(event)
@@ -37,7 +38,7 @@ export default defineEventHandler(async (event) => {
       .where(and(eq(communityUserTitles.userId, userId), eq(communityUserTitles.titleId, titleId)))
     await db
       .update(communityProfiles)
-      .set({ equippedTitleId: null, updatedAt: new Date() })
+      .set({ equippedTitleId: null, updatedAt: getServerDate() })
       .where(and(eq(communityProfiles.userId, userId), eq(communityProfiles.equippedTitleId, titleId)))
   }
 

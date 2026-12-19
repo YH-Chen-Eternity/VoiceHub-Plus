@@ -24,6 +24,7 @@ import { createApiError } from '~~/server/utils/apiError'
 import { purgeExpiredDeletions } from '~~/server/utils/accountPurge'
 import { SmtpService } from '~~/server/services/smtpService'
 
+import { getServerDate } from '~~/server/utils/serverTime'
 // 用户审核决策：注册审核 / 注销处理 / 手动触发清理
 // 注：真实姓名修改功能已于 2026-10-23 下线（用户自助改名仅保留登录用户名，即时生效无需审核）。
 export default defineEventHandler(async (event) => {
@@ -33,7 +34,7 @@ export default defineEventHandler(async (event) => {
   const kind = String(body?.kind || '')
   const approve = body?.approve === true
   const reason = typeof body?.reason === 'string' ? body.reason.trim() : ''
-  const now = new Date()
+  const now = getServerDate()
 
   if (kind === 'purge') {
     const result = await purgeExpiredDeletions({ force: true })

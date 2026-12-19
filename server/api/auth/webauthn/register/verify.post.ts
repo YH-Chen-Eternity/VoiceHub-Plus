@@ -4,6 +4,7 @@ import { getWebAuthnConfig } from '~~/server/utils/webauthn-config'
 import { db, userIdentities } from '~/drizzle/db'
 import { createApiError } from '~~/server/utils/apiError'
 
+import { getServerDate } from '~~/server/utils/serverTime'
 const VALID_TRANSPORTS = ['ble', 'cable', 'hybrid', 'internal', 'nfc', 'smart-card', 'usb']
 
 function sanitizeTransports(transports: unknown): string[] {
@@ -74,7 +75,7 @@ export default defineEventHandler(async (event) => {
         provider: 'webauthn',
         providerUserId: credentialIDBase64,
         providerUsername: JSON.stringify(credentialData),
-        createdAt: new Date()
+        createdAt: getServerDate()
       })
 
       return { success: true }
