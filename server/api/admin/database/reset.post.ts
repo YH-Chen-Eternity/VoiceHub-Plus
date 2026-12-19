@@ -27,6 +27,7 @@ import { ne, sql } from 'drizzle-orm'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
 import { quarantineStorageForRestore, storageClearOrder } from '~~/server/utils/storage/file-backup'
 import { lockStorage } from '~~/server/utils/storage/file-store'
+import { rethrowSanitizedError } from '~~/server/utils/apiError'
 
 function getFirstRow<T>(result: any): T | undefined {
   return result?.rows?.[0] ?? result?.[0]
@@ -290,10 +291,6 @@ export default defineEventHandler(async (event) => {
 
     return resetResults
   } catch (error: any) {
-    if (typeof error?.statusCode === 'number' && error.statusCode < 500) throw error
-    throw createError({
-      statusCode: 500,
-      message: '服务器内部错误'
-    })
+    rethrowSanitizedError(error, '服务器内部错误')
   }
 })

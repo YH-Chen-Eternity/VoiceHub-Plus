@@ -1,4 +1,5 @@
 import { createError, defineEventHandler, getQuery } from 'h3'
+import { randomUUID } from 'node:crypto'
 import { db, users } from '~/drizzle/db'
 import { eq } from 'drizzle-orm'
 import { JWTEnhanced } from '~~/server/utils/jwt-enhanced'
@@ -157,7 +158,7 @@ export default defineEventHandler(async (event) => {
   }
 
   // 生成连接ID
-  const connectionId = `music_${getServerTimestamp()}_${Math.random().toString(36).substr(2, 9)}`
+  const connectionId = `music_${getServerTimestamp()}_${randomUUID()}`
 
   // 设置SSE头
   const response = event.node.res

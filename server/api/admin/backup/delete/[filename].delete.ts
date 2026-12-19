@@ -3,6 +3,7 @@ import { promises as fs } from 'fs'
 import path from 'path'
 import { isSafeBackupFilename } from '~~/server/utils/backup-filename'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
+import { rethrowSanitizedError } from '~~/server/utils/apiError'
 
 export default defineEventHandler(async (event) => {
   try {
@@ -54,11 +55,6 @@ export default defineEventHandler(async (event) => {
       filename
     }
   } catch (error: any) {
-    if (typeof error?.statusCode === 'number' && error.statusCode < 500) throw error
-    console.error('删除备份文件失败:', error)
-    throw createError({
-      statusCode: 500,
-      message: '删除备份文件失败'
-    })
+    rethrowSanitizedError(error, '删除备份文件失败', '删除备份文件失败:')
   }
 })

@@ -6,6 +6,7 @@ import formidable from 'formidable'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
 
 import { getServerDate } from '~~/server/utils/serverTime'
+import { rethrowSanitizedError } from '~~/server/utils/apiError'
 export default defineEventHandler(async (event) => {
   try {
     const user = event.context.user
@@ -126,11 +127,6 @@ export default defineEventHandler(async (event) => {
       }
     }
   } catch (error: any) {
-    if (typeof error?.statusCode === 'number' && error.statusCode < 500) throw error
-    console.error('上传备份文件失败:', error)
-    throw createError({
-      statusCode: 500,
-      message: '上传备份文件失败'
-    })
+    rethrowSanitizedError(error, '上传备份文件失败', '上传备份文件失败:')
   }
 })
