@@ -99,6 +99,27 @@ Modified by YH-Chen on 2026-10-17
           <!-- 社交账号绑定 -->
           <AccountSocialBindings />
 
+          <!-- 我的年度报告 -->
+          <section :class="sectionClass">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div class="flex items-center gap-3">
+                <div class="p-2.5 bg-primary-10 rounded-xl flex items-center justify-center">
+                  <Calendar :size="20" class="text-primary" />
+                </div>
+                <div>
+                  <h2 class="text-base font-black text-text-primary">{{ locale.yearReview.title }}</h2>
+                  <p class="text-xs text-text-tertiary mt-0.5">{{ locale.yearReview.desc(reportYear) }}</p>
+                </div>
+              </div>
+              <NuxtLink
+                to="/year-review"
+                class="inline-flex items-center justify-center gap-2 px-4 py-2 bg-bg-tertiary hover:bg-bg-quaternary text-text-primary text-xs font-bold rounded-xl transition-all"
+              >
+                {{ locale.yearReview.open }}
+              </NuxtLink>
+            </div>
+          </section>
+
           <!-- 个人 API Key -->
           <section :class="sectionClass">
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border-secondary-50 pb-5 mb-6">
@@ -575,6 +596,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import {
   AlertTriangle,
   ArrowLeft,
+  Calendar,
   Check,
   Copy,
   Eye,
@@ -603,6 +625,7 @@ import { useLocale } from '~/utils/locale'
 import { useServerErrors } from '~/composables/useLocaleText'
 import { getProviderDisplayName } from '~/utils/oauth'
 import { useScrollMemory } from '~/composables/useScrollMemory'
+import { getBeijingDateString } from '~/utils/timeUtils'
 
 const auth = useAuth()
 const router = useRouter()
@@ -810,6 +833,8 @@ const getSessionMethod = (method) => {
 }
 
 // 样式类常量
+const reportYear = Number(getBeijingDateString().slice(0, 4))
+
 const sectionClass = 'bg-bg-secondary-40 border border-border-secondary rounded-3xl p-6 md:p-8 shadow-2xl'
 
 const userInitials = computed(() => {

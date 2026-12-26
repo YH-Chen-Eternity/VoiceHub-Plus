@@ -159,7 +159,8 @@ import {
   Send,
   Gauge,
   ScrollText,
-  FileText
+  FileText,
+  CalendarRange
 } from '@lucide/vue'
 import { useLocale } from '~/utils/locale'
 
@@ -289,6 +290,17 @@ const menuGroups = computed(() => [
         label: locale.value.menu?.communitySettings || '社区配置',
         id: 'community-settings',
         permissionCode: 'priv:admin-console'
+      }
+    ]
+  },
+  {
+    section: locale.value.sections?.reports || '数据报告',
+    items: [
+      {
+        icon: CalendarRange,
+        label: locale.value.menu?.yearReview || '年度报告',
+        id: 'year-review',
+        permissionCode: 'priv:year-review'
       }
     ]
   },

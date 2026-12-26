@@ -6,7 +6,7 @@
  * 未登记的后台接口默认拒绝并记录日志。
  * 表与 server/api/admin 下的端点逐一对应，由 tests/server/admin-permission-routes.test.ts 校验等价性。
  */
-import { PRIV_ADMIN_CONSOLE, PRIV_AUDIT, PRIV_LOGS } from '../../app/utils/admin-permissions.ts'
+import { PRIV_ADMIN_CONSOLE, PRIV_AUDIT, PRIV_LOGS, PRIV_YEAR_REVIEW } from '../../app/utils/admin-permissions.ts'
 import { ADMIN_SETTINGS_SCOPES } from './admin-settings-scope.ts'
 
 type HttpMethod = 'GET' | 'HEAD' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
@@ -211,6 +211,8 @@ export const ADMIN_ROUTE_RULES: readonly AdminRouteRule[] = [
   { p: 'bot-scores', m: GET_METHODS, any: ['security:read'] },
   { p: 'role-pages', m: GET_METHODS, any: ['priv:role-template'] },
   { p: 'role-pages', m: WRITE_METHODS, any: ['priv:role-template'] },
+  // Plus 独有：系统年度报告（私有码，仅超级管理员）
+  { p: 'year-review', m: GET_METHODS, any: [PRIV_YEAR_REVIEW] },
 
   // 基础设施
   { p: 'api-keys', m: GET_METHODS, any: ['api-keys:read'] },

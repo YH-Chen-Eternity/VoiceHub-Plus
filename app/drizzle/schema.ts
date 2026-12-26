@@ -278,7 +278,9 @@ export const votes = pgTable('Vote', {
   revealToRequester: boolean('revealToRequester').default(true).notNull(),
 }, (table) => [
   unique('vote_song_user_unique').on(table.songId, table.userId),
-  index('vote_user_song_idx').on(table.userId, table.songId)
+  index('vote_user_song_idx').on(table.userId, table.songId),
+  // 年度报告按时间范围聚合投票，缺前导列索引会退化成全表扫
+  index('vote_created_at_idx').on(table.createdAt)
 ]);
 
 // 排期表
@@ -1618,3 +1620,46 @@ export type CommunityPostImage = typeof communityPostImages.$inferSelect;
 export type CommunityResonance = typeof communityResonance.$inferSelect;
 export type OpsBoardOnlineSample = typeof opsBoardOnlineSamples.$inferSelect;
 export type NewOpsBoardOnlineSample = typeof opsBoardOnlineSamples.$inferInsert;
+
+// 年度报告分享链接：token 只存 sha256，公开页读 payload 快照而不重算
+export const yearReviewShares = pgTable('YearReviewShare', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tokenHash: text('tokenHash').notNull(),
+  // USER = 个人报告；SYSTEM = 系统年度报告
+  scope: text('scope').notNull(),
+  // scope=USER 时为报告所属用户；SYSTEM 为空
+  userId: integer('userId'),
+  year: integer('year').notNull(),
+  // 公开页不显示昵称与头像
+  hideIdentity: boolean('hideIdentity').default(false).notNull(),
+  // 已脱敏的报告快照，避免公开页每次重算
+  payload: jsonb('payload').notNull(),
+  viewCount: integer('viewCount').default(0).notNull(),
+  createdBy: integer('createdBy').notNull(),
+  createdAt: timestamp('createdAt').defaultNow().notNull(),
+  expiresAt: timestamp('expiresAt').notNull(),
+  revokedAt: timestamp('revokedAt'),
+}, (table) => [
+  uniqueIndex('YearReviewShare_tokenHash_unique').on(table.tokenHash),
+  index('YearReviewShare_user_year_idx').on(table.userId, table.year),
+  index('YearReviewShare_expires_idx').on(table.expiresAt),
+  check('YearReviewShare_scope_check', sql`${table.scope} IN ('USER', 'SYSTEM')`),
+  check('YearReviewShare_scope_user_check', sql`(${table.scope} = 'SYSTEM') = (${table.userId} IS NULL)`)
+]);
+
+// 歌曲语种/曲风解析结果缓存：resolveSongTypes 现查现用不落库，年度报告的性格底色需要跨请求复用
+export const songTypeCache = pgTable('SongTypeCache', {
+  musicPlatform: text('musicPlatform').notNull(),
+  musicId: text('musicId').notNull(),
+  languages: jsonb('languages').$type<string[]>().default([]).notNull(),
+  genres: jsonb('genres').$type<string[]>().default([]).notNull(),
+  createdAt: timestamp('createdAt').defaultNow().notNull(),
+  updatedAt: timestamp('updatedAt').defaultNow().notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.musicPlatform, table.musicId] }),
+  index('SongTypeCache_updated_idx').on(table.updatedAt)
+]);
+
+export type YearReviewShare = typeof yearReviewShares.$inferSelect;
+export type NewYearReviewShare = typeof yearReviewShares.$inferInsert;
+export type SongTypeCache = typeof songTypeCache.$inferSelect;

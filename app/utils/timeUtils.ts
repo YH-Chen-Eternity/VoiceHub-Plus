@@ -155,6 +155,13 @@ export function getBeijingHour(date: Date): number {
 }
 
 /**
+ * 获取北京时间的分钟 (0-59)
+ */
+export function getBeijingMinute(date: Date): number {
+  return dayjs(date).tz(BEIJING_TIMEZONE).minute()
+}
+
+/**
  * 获取"北京时间某天开始"对应的真实 UTC 时间
  */
 export function getBeijingStartOfDay(date?: Date): Date {

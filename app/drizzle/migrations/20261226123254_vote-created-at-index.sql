@@ -1,0 +1,1 @@
+CREATE INDEX "vote_created_at_idx" ON "Vote" USING btree ("createdAt");

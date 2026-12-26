@@ -19,10 +19,12 @@ export const PRIV_GRANT = 'priv:grant'
 export const PRIV_AUDIT = 'priv:audit'
 export const PRIV_LOGS = 'priv:logs'
 export const PRIV_ORGANIZATION_LABEL = 'priv:organization-label'
+// 站点级：系统年度报告，仅供超级管理员。不进入权限目录，无法被显式授出
+export const PRIV_YEAR_REVIEW = 'priv:year-review'
 
 // 私有码只在持有全站通配 `*`（即超级管理员模板）时生效；
 // `priv:*` 等域通配不得覆盖，避免把审计能力随通配授权扩散出去。
-export const PRIVATE_PERMISSION_CODES: readonly string[] = [PRIV_AUDIT, PRIV_LOGS, PRIV_ORGANIZATION_LABEL]
+export const PRIVATE_PERMISSION_CODES: readonly string[] = [PRIV_AUDIT, PRIV_LOGS, PRIV_ORGANIZATION_LABEL, PRIV_YEAR_REVIEW]
 const PRIVATE_PERMISSION_CODE_SET: ReadonlySet<string> = new Set(PRIVATE_PERMISSION_CODES)
 
 // 安全阀保护的站点级能力：移出其最后一个持有者会把站点锁死在无人可再授权的状态
@@ -369,7 +371,8 @@ export const ADMIN_PAGE_IDS: readonly string[] = [
   'permissions',
   'password',
   'audit-log',
-  'logs'
+  'logs',
+  'year-review'
 ]
 
 export const PAGE_PERMISSIONS: Record<string, readonly string[]> = Object.fromEntries(
@@ -428,7 +431,8 @@ export const ADMIN_PAGE_CAPABILITIES: Record<string, readonly string[]> = {
   permissions: [PRIV_ROLE_TEMPLATE],
   password: [],
   'audit-log': [PRIV_AUDIT],
-  logs: [PRIV_LOGS]
+  logs: [PRIV_LOGS],
+  'year-review': [PRIV_YEAR_REVIEW]
 }
 
 function isPermissionToken(token: unknown): token is string {

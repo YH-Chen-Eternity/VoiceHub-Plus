@@ -122,6 +122,10 @@ Modified by YH-Chen on 2026-10-17
 
                 <Transition name="dropdown-fade">
                   <div v-if="showUserActions" class="user-actions-dropdown">
+                    <NuxtLink class="action-item" to="/year-review">
+                      <Icon name="calendar" :size="16" />
+                      <span>{{ locale.yearReview }}</span>
+                    </NuxtLink>
                     <NuxtLink class="action-item" to="/account">
                       <Icon name="user" :size="16" />
                       <span>{{ locale.account }}</span>
@@ -820,6 +824,16 @@ Modified by YH-Chen on 2026-10-17
       <SiteFooter />
     </div>
 
+    <!-- 年度报告入口弹窗：12 月与 1 月自动弹一次 -->
+    <YrEntryDialog
+      :open="yearReviewEntryOpen"
+      :year="yearReviewEntryYear"
+      :user-name="user?.name || ''"
+      :avatar="user?.avatar || ''"
+      @go="goYearReview"
+      @dismiss="dismissYearReviewEntry"
+    />
+
     <!-- 规则弹窗 -->
     <Teleport to="body">
       <Transition
@@ -938,6 +952,7 @@ import Icon from '~/components/UI/Icon.vue'
 import AppSpinner from '~/components/UI/Common/AppSpinner.vue'
 import ConfirmDialog from '~/components/UI/ConfirmDialog.vue'
 import AppLoadingScreen from '~/components/UI/AppLoadingScreen.vue'
+import YrEntryDialog from '~/components/year-review/YrEntryDialog.vue'
 
 import { useNotifications } from '~/composables/useNotifications'
 import { useSiteConfig } from '~/composables/useSiteConfig'
@@ -949,6 +964,13 @@ import { applyThemeConfig, useTheme } from '~/composables/useTheme'
 import { useHomeBootstrap } from '~/composables/useHomeBootstrap'
 import { useThemeImage } from '~/composables/useThemeImage'
 import { useScrollMemory } from '~/composables/useScrollMemory'
+import { getBeijingDateString } from '~/utils/timeUtils'
+import {
+  hasSeenEntry,
+  markEntrySeen,
+  pruneEntrySeen,
+  resolveEntryYear
+} from '~/utils/year-review-entry'
 
 // 获取运行时配置
 const config = useRuntimeConfig()
@@ -990,6 +1012,42 @@ const isClientAuthenticated = computed(() => auth?.isAuthenticated?.value || fal
 const isAdmin = computed(() => auth?.isAdmin?.value || false)
 const canAccessAdmin = computed(() => permissions.canAccessAdmin.value || false)
 const user = computed(() => auth?.user?.value || null)
+
+// 年度报告入口弹窗：12 月弹当年、1 月弹上一年，按「用户 + 年份」只弹一次
+const yearReviewEntryOpen = ref(false)
+const yearReviewEntryYear = ref(0)
+let yearReviewEntryChecked = false
+
+const tryOpenYearReviewEntry = () => {
+  if (yearReviewEntryChecked || !import.meta.client) return
+  if (showBootLoading.value) return
+  const userId = user.value?.id
+  if (!isClientAuthenticated.value || !userId) return
+  yearReviewEntryChecked = true
+
+  const now = getSyncedDate()
+  const beijingDate = getBeijingDateString(now)
+  const currentYear = Number(beijingDate.slice(0, 4))
+  const month = Number(beijingDate.slice(5, 7))
+  const year = resolveEntryYear(month, currentYear)
+  if (year === null) return
+
+  const storage = window.localStorage
+  if (hasSeenEntry(storage, userId, year)) return
+  markEntrySeen(storage, userId, year)
+  pruneEntrySeen(storage, userId, year)
+  yearReviewEntryYear.value = year
+  yearReviewEntryOpen.value = true
+}
+
+const dismissYearReviewEntry = () => {
+  yearReviewEntryOpen.value = false
+}
+
+const goYearReview = () => {
+  yearReviewEntryOpen.value = false
+  router.push(`/year-review?year=${yearReviewEntryYear.value}`)
+}
 
 const roleName = computed(() => {
   const role = user.value?.role
@@ -1769,7 +1827,19 @@ onMounted(async () => {
   // 遮罩淡出后再拉取次要数据，避免拖慢首屏
   checkPasswordChangeRequired(auth.user.value)
   loadSecondaryData()
+
+  // 遮罩收场后再判定年度报告弹窗，避免两个遮罩叠在一起
+  tryOpenYearReviewEntry()
 })
+
+// 登录态在首屏之后才建立、或启动遮罩停留较久时补判定一次
+watch(
+  () => [isClientAuthenticated.value, user.value?.id ?? null, showBootLoading.value],
+  () => {
+    tryOpenYearReviewEntry()
+  },
+  { flush: 'post' }
+)
 
 // 组件卸载时清除定时器
 onUnmounted(() => {
@@ -4315,234 +4385,6 @@ if (
   font-weight: 600;
 }
 
-/* 年度报告弹窗 */
-.year-review-overlay {
-  backdrop-filter: blur(8px);
-  background: var(--mask-40);
-}
-
-.year-review-card {
-  position: relative;
-  width: 90%;
-  max-width: 400px;
-  background: var(--panel-bg-darker);
-  border-radius: 32px;
-  overflow: hidden;
-  border: 1px solid var(--overlay-10);
-  box-shadow: 0 25px 50px -12px var(--mask-50);
-  animation: card-appear 0.6s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.card-glow {
-  position: absolute;
-  top: -50%;
-  left: -50%;
-  width: 200%;
-  height: 200%;
-  background: radial-gradient(circle, var(--index-card-glow) 0%, transparent 70%);
-  pointer-events: none;
-}
-
-.card-pattern {
-  position: absolute;
-  inset: 0;
-  background-image: radial-gradient(var(--overlay-5) 1px, transparent 1px);
-  background-size: 20px 20px;
-  opacity: 0.5;
-}
-
-.card-close {
-  position: absolute;
-  top: 20px;
-  right: 20px;
-  width: 36px;
-  height: 36px;
-  border-radius: 12px;
-  background: var(--overlay-5);
-  border: 1px solid var(--overlay-10);
-  color: var(--overlay-40);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  z-index: 10;
-  transition: all 0.2s ease;
-}
-
-.card-close:hover {
-  background: var(--overlay-10);
-  color: var(--text-primary);
-  transform: translateY(2px);
-}
-
-.card-content {
-  position: relative;
-  padding: 40px 32px;
-  text-align: center;
-  z-index: 5;
-}
-
-.brand-badge {
-  display: inline-block;
-  padding: 4px 12px;
-  background: var(--index-brand-badge-bg);
-  border: 1px solid var(--index-brand-badge-border);
-  border-radius: 99px;
-  color: var(--color-collab-light);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  margin-bottom: 32px;
-}
-
-.visual-container {
-  position: relative;
-  height: 120px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 24px;
-}
-
-.main-icon {
-  width: 80px;
-  height: 80px;
-  background: linear-gradient(135deg, var(--color-collab) 0%, var(--color-collab-hover) 100%);
-  border-radius: 24px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-primary);
-  box-shadow: 0 10px 25px -5px var(--index-main-icon-shadow);
-  z-index: 2;
-  transform: rotate(-5deg);
-}
-
-.music-bars {
-  position: absolute;
-  display: flex;
-  align-items: flex-end;
-  gap: 4px;
-  height: 40px;
-  opacity: 0.3;
-}
-
-.bar {
-  width: 4px;
-  background: var(--color-collab);
-  border-radius: 2px;
-  animation: bar-dance 1.2s ease-in-out infinite;
-}
-
-.bar:nth-child(1) {
-  height: 20px;
-  animation-delay: 0.1s;
-}
-.bar:nth-child(2) {
-  height: 35px;
-  animation-delay: 0.3s;
-}
-.bar:nth-child(3) {
-  height: 25px;
-  animation-delay: 0.2s;
-}
-.bar:nth-child(4) {
-  height: 40px;
-  animation-delay: 0.4s;
-}
-.bar:nth-child(5) {
-  height: 30px;
-  animation-delay: 0.2s;
-}
-
-@keyframes bar-dance {
-  0%,
-  100% {
-    transform: scaleY(1);
-  }
-  50% {
-    transform: scaleY(0.6);
-  }
-}
-
-.card-title {
-  font-size: 24px;
-  font-weight: 800;
-  color: var(--text-primary);
-  margin-bottom: 12px;
-  letter-spacing: -0.01em;
-}
-
-.card-description {
-  font-size: 15px;
-  color: var(--overlay-50);
-  line-height: 1.6;
-  margin-bottom: 32px;
-}
-
-.card-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.btn-primary {
-  width: 100%;
-  padding: 16px;
-  background: var(--text-primary);
-  border: none;
-  border-radius: 16px;
-  color: var(--bg-primary);
-  font-size: 16px;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  cursor: pointer;
-  transition: all 0.3s cubic-bezier(0.23, 1, 0.32, 1);
-}
-
-.btn-primary:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 10px 20px var(--overlay-10);
-  background: var(--panel-bg-deep);
-}
-
-.btn-primary:active {
-  transform: translateY(0);
-}
-
-.btn-secondary {
-  width: 100%;
-  padding: 14px;
-  background: transparent;
-  border: 1px solid var(--overlay-10);
-  border-radius: 16px;
-  color: var(--overlay-60);
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.btn-secondary:hover {
-  background: var(--overlay-5);
-  color: var(--text-primary);
-  border-color: var(--overlay-20);
-}
-
-@keyframes card-appear {
-  from {
-    opacity: 0;
-    transform: translateY(30px) scale(0.95);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
 /* 覆盖旧动画*/
 .modal-animation-enter-active,
 .modal-animation-leave-active {
@@ -4553,11 +4395,6 @@ if (
 .modal-animation-leave-to {
   opacity: 0;
   backdrop-filter: blur(0);
-}
-
-.modal-animation-enter-from .year-review-card,
-.modal-animation-leave-to .year-review-card {
-  transform: translateY(40px) scale(0.9);
 }
 
 /* 波纹效果 */
