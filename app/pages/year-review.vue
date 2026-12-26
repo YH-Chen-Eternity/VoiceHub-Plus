@@ -1,400 +1,214 @@
 <template>
-  <div class="review-page">
+  <div class="yr-root">
     <Head>
-      <Title>{{ locale.pageTitle }}</Title>
-      <Meta
-        name="viewport"
-        content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
-      />
+      <Title>{{ text.pageTitle }}</Title>
+      <Meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
     </Head>
 
-    <!-- Loading State -->
-    <div v-if="pending" class="state-screen loading">
-      <div class="spinner" />
-      <p class="loading-text">{{ locale.loading }}</p>
+    <!-- 加载态 -->
+    <div v-if="pending" class="yr-state">
+      <AppSpinner :size="40" />
+      <p class="yr-state__desc">{{ text.loading }}</p>
     </div>
 
-    <!-- Error State -->
-    <div v-else-if="error" class="state-screen error">
-      <div class="icon-warning">⚠️</div>
-      <div class="text-center">
-        <h2 class="error-title">{{ locale.errorTitle }}</h2>
-        <p class="error-desc">{{ locale.errorDesc }}</p>
+    <!-- 错误态 -->
+    <div v-else-if="errorMessage" class="yr-state">
+      <h2 class="yr-state__title">{{ text.errorTitle }}</h2>
+      <p class="yr-state__desc">{{ errorMessage }}</p>
+      <button class="yr-state__btn" @click="reload">{{ text.retry }}</button>
+    </div>
+
+    <!-- 空态 -->
+    <div v-else-if="isEmpty || !data" class="yr-state">
+      <h2 class="yr-state__title">{{ text.emptyTitle }}</h2>
+      <p class="yr-state__desc">{{ text.emptyDesc }}</p>
+      <div v-if="years.length > 1" class="yr-years yr-years--static">
+        <button
+          v-for="item in years"
+          :key="item"
+          :class="{ 'is-on': item === year }"
+          @click="switchYear(item)"
+        >
+          {{ item }}
+        </button>
       </div>
-      <button class="retry-btn" @click="refresh"><span>🔄</span> {{ locale.retry }}</button>
+      <NuxtLink to="/" class="yr-state__btn">{{ text.goRequest }}</NuxtLink>
     </div>
 
-    <!-- Empty State -->
-    <div v-else-if="isEmpty" class="state-screen empty">
-      <div class="empty-icon-circle">
-        <span class="empty-icon">🎵</span>
-      </div>
-      <h2 class="empty-title">{{ locale.emptyTitle }}</h2>
-      <p class="empty-desc">{{ locale.emptyDesc }}</p>
-      <NuxtLink to="/" class="home-btn">{{ locale.goRequest }}</NuxtLink>
-    </div>
-
-    <!-- Main Content -->
+    <!-- 报告主体 -->
     <div
       v-else
-      class="slides-container"
-      @wheel="handleWheel"
-      @touchstart="handleTouchStart"
-      @touchend="handleTouchEnd"
+      class="yr-pages"
+      @wheel.passive="onWheel"
+      @touchstart.passive="onTouchStart"
+      @touchend.passive="onTouchEnd"
     >
-      <!-- Progress Indicators -->
-      <div class="indicators">
+      <component
+        :is="screen.component"
+        v-for="screen in screens"
+        :key="screen.id"
+        v-show="isMounted(screen.index)"
+        :data="data"
+        :active="index === screen.index"
+        @share="openShare"
+        @home="goHome"
+      />
+
+      <div class="yr-pager">
         <button
-          v-for="(slide, idx) in slides"
-          :key="slide.id"
-          class="indicator-dot"
-          :class="{ active: idx === currentIndex }"
-          @click="goToSlide(idx)"
+          v-for="screen in screens"
+          :key="screen.id"
+          :class="{ 'is-on': index === screen.index }"
+          :aria-label="`${screen.index + 1}`"
+          @click="goTo(screen.index)"
         />
       </div>
 
-      <!-- Slide Transition -->
-      <Transition :name="transitionName">
-        <component
-          :is="currentSlideComponent"
-          :key="currentIndex"
-          :data="data"
-          :active="!isAnimating"
-          class="slide-wrapper"
-        />
-      </Transition>
-
-      <!-- Scroll Hint -->
-      <Transition name="fade">
-        <div v-if="currentIndex === 0" class="scroll-hint">
-          <span>{{ locale.scrollHint }}</span>
-          <svg
-            class="animate-bounce"
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          >
-            <path d="M7 13l5 5 5-5M7 6l5 5 5-5" />
-          </svg>
-        </div>
-      </Transition>
+      <div v-if="years.length > 1" class="yr-years">
+        <button
+          v-for="item in years"
+          :key="item"
+          :class="{ 'is-on': item === year }"
+          @click="switchYear(item)"
+        >
+          {{ item }}
+        </button>
+      </div>
     </div>
+
+    <YrShareDialog
+      :open="shareOpen"
+      scope="USER"
+      :year="year || 0"
+      @close="shareOpen = false"
+    />
   </div>
 </template>
 
 <script setup>
-import IntroSlide from '~/components/year-review/IntroSlide.vue'
-import FirstSongSlide from '~/components/year-review/FirstSongSlide.vue'
-import StatsSlide from '~/components/year-review/StatsSlide.vue'
-import ArtistSlide from '~/components/year-review/ArtistSlide.vue'
-import MiscSlide from '~/components/year-review/MiscSlide.vue'
-import OutroSlide from '~/components/year-review/OutroSlide.vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import AppSpinner from '~/components/UI/Common/AppSpinner.vue'
+import YrShareDialog from '~/components/year-review/YrShareDialog.vue'
+import YrScreen01Cover from '~/components/year-review/YrScreen01Cover.vue'
+import YrScreen02Totals from '~/components/year-review/YrScreen02Totals.vue'
+import YrScreen03Artists from '~/components/year-review/YrScreen03Artists.vue'
+import YrScreen04Playlist from '~/components/year-review/YrScreen04Playlist.vue'
+import YrScreen05Song from '~/components/year-review/YrScreen05Song.vue'
+import YrScreen06Favorites from '~/components/year-review/YrScreen06Favorites.vue'
+import YrScreen07Months from '~/components/year-review/YrScreen07Months.vue'
+import YrScreen08LateNight from '~/components/year-review/YrScreen08LateNight.vue'
+import YrScreen09Wait from '~/components/year-review/YrScreen09Wait.vue'
+import YrScreen10Calendar from '~/components/year-review/YrScreen10Calendar.vue'
+import YrScreen11Seasons from '~/components/year-review/YrScreen11Seasons.vue'
+import YrScreen12Weather from '~/components/year-review/YrScreen12Weather.vue'
+import YrScreen13Keyword from '~/components/year-review/YrScreen13Keyword.vue'
+import YrScreen14Soul from '~/components/year-review/YrScreen14Soul.vue'
+import YrScreen15Outro from '~/components/year-review/YrScreen15Outro.vue'
+import { useYearReview } from '~/composables/useYearReview'
 import { useLocale } from '~/utils/locale'
 
-// 导入全局样式
 import '~/assets/css/year-review.css'
 
-const { pages } = useLocale()
-const locale = computed(() => pages.value?.yearReview || {})
+const { yearReview } = useLocale()
+const text = computed(() => yearReview.value || {})
 
-const { data: responseData, pending, error, refresh } = await useFetch('/api/user/year-review')
+const { year, data, pending, errorMessage, years, isEmpty, load, switchYear } =
+  useYearReview('/api/user/year-review')
 
-const data = computed(() => {
-  if (!responseData.value) return null
-  return responseData.value.data || responseData.value
-})
+const index = ref(0)
+const shareOpen = ref(false)
+let animating = false
+let touchY = 0
+let wheelTimer = null
 
-const isEmpty = computed(() => {
-  if (!data.value) return true
-  return data.value.totalRequests === 0 && data.value.totalVotes === 0
-})
-
-// --- 幻灯片配置 ---
-const slides = computed(() => {
+// 数据为空的屏不进列表，避免翻到空白页
+const screens = computed(() => {
   if (!data.value) return []
-
   const list = [
-    { id: 'intro', component: IntroSlide },
-    ...(data.value.firstSong ? [{ id: 'first', component: FirstSongSlide }] : []),
-    { id: 'stats', component: StatsSlide },
-    ...(data.value.topArtist ? [{ id: 'artist', component: ArtistSlide }] : []),
-    { id: 'misc', component: MiscSlide },
-    { id: 'outro', component: OutroSlide }
+    { id: 'cover', component: YrScreen01Cover },
+    { id: 'totals', component: YrScreen02Totals },
+    { id: 'artists', component: YrScreen03Artists, need: (d) => d.topArtists.length > 0 },
+    { id: 'playlist', component: YrScreen04Playlist, need: (d) => d.topSongs.length > 0 },
+    { id: 'song', component: YrScreen05Song, need: (d) => d.topSongs.length > 0 },
+    { id: 'favorites', component: YrScreen06Favorites, need: (d) => d.topSongs.length > 1 },
+    { id: 'months', component: YrScreen07Months, need: (d) => d.months.some((v) => v > 0) },
+    { id: 'lateNight', component: YrScreen08LateNight, need: (d) => Boolean(d.lateNight) },
+    { id: 'wait', component: YrScreen09Wait, need: (d) => Boolean(d.wait) },
+    { id: 'calendar', component: YrScreen10Calendar },
+    { id: 'seasons', component: YrScreen11Seasons, need: (d) => d.seasons.length > 0 },
+    { id: 'weather', component: YrScreen12Weather, need: (d) => d.platforms.length > 0 },
+    { id: 'keyword', component: YrScreen13Keyword },
+    { id: 'soul', component: YrScreen14Soul },
+    { id: 'outro', component: YrScreen15Outro }
   ]
   return list
+    .filter((screen) => !screen.need || screen.need(data.value))
+    .map((screen, i) => ({ ...screen, index: i }))
 })
 
-const currentIndex = ref(0)
-const direction = ref(1) // 1 for down (next), -1 for up (prev)
-const isAnimating = ref(false)
-const transitionName = ref('slide-up')
+// 只挂载当前屏与相邻屏：15 屏全量渲染 SVG 滤镜与封面会拖死浏览器
+const isMounted = (i) => Math.abs(i - index.value) <= 1
 
-const currentSlideComponent = computed(() => {
-  return slides.value[currentIndex.value]?.component
-})
-
-// --- 导航逻辑 ---
-const goToSlide = (index) => {
-  if (isAnimating.value || index === currentIndex.value) return
-  if (index < 0 || index >= slides.value.length) return
-
-  const newDir = index > currentIndex.value ? 1 : -1
-  direction.value = newDir
-  transitionName.value = newDir > 0 ? 'slide-up' : 'slide-down'
-
-  isAnimating.value = true
-  currentIndex.value = index
-
+const goTo = (target) => {
+  if (animating) return
+  const next = Math.max(0, Math.min(screens.value.length - 1, target))
+  if (next === index.value) return
+  animating = true
+  index.value = next
   setTimeout(() => {
-    isAnimating.value = false
-  }, 600) // Match transition duration
+    animating = false
+  }, 520)
 }
 
-const nextSlide = () => goToSlide(currentIndex.value + 1)
-const prevSlide = () => goToSlide(currentIndex.value - 1)
+const step = (delta) => goTo(index.value + delta)
 
-// --- 事件监听 ---
+const onWheel = (event) => {
+  if (Math.abs(event.deltaY) < 18 || animating) return
+  if (wheelTimer) clearTimeout(wheelTimer)
+  wheelTimer = setTimeout(() => step(event.deltaY > 0 ? 1 : -1), 60)
+}
 
-// 键盘
+const onTouchStart = (event) => {
+  touchY = event.touches[0].clientY
+}
+
+const onTouchEnd = (event) => {
+  const diff = touchY - event.changedTouches[0].clientY
+  if (Math.abs(diff) > 46) step(diff > 0 ? 1 : -1)
+}
+
+const onKeyDown = (event) => {
+  if (shareOpen.value) return
+  if (event.key === 'ArrowDown' || event.key === ' ' || event.key === 'PageDown') {
+    event.preventDefault()
+    step(1)
+  } else if (event.key === 'ArrowUp' || event.key === 'PageUp') {
+    event.preventDefault()
+    step(-1)
+  }
+}
+
+const reload = () => load(year.value || undefined)
+const openShare = () => {
+  shareOpen.value = true
+}
+const goHome = () => navigateTo('/')
+
+watch(year, () => {
+  index.value = 0
+})
+
 onMounted(() => {
-  window.addEventListener('keydown', handleKeyDown)
+  window.addEventListener('keydown', onKeyDown)
 })
 
 onUnmounted(() => {
-  window.removeEventListener('keydown', handleKeyDown)
+  window.removeEventListener('keydown', onKeyDown)
+  if (wheelTimer) clearTimeout(wheelTimer)
 })
 
-const handleKeyDown = (e) => {
-  if (e.key === 'ArrowDown' || e.key === ' ') {
-    e.preventDefault()
-    nextSlide()
-  } else if (e.key === 'ArrowUp') {
-    e.preventDefault()
-    prevSlide()
-  }
-}
-
-// 滚轮（防抖）
-let wheelTimeout = null
-const handleWheel = (e) => {
-  if (Math.abs(e.deltaY) > 20 && !isAnimating.value) {
-    if (wheelTimeout) clearTimeout(wheelTimeout)
-    wheelTimeout = setTimeout(() => {
-      if (e.deltaY > 0) nextSlide()
-      else prevSlide()
-    }, 50)
-  }
-}
-
-// 触摸
-let touchStartY = 0
-const handleTouchStart = (e) => {
-  touchStartY = e.touches[0].clientY
-}
-
-const handleTouchEnd = (e) => {
-  const touchEndY = e.changedTouches[0].clientY
-  const diff = touchStartY - touchEndY
-
-  if (Math.abs(diff) > 50) {
-    // Threshold
-    if (diff > 0)
-      nextSlide() // Swipe Up -> Next
-    else prevSlide() // Swipe Down -> Prev
-  }
-}
+// 深链 ?year=：首页入口弹窗与外部分享都用它定位年份，越界时回落当前年
+const route = useRoute()
+const queryYear = Number.parseInt(String(route.query.year ?? ''), 10)
+await load(Number.isInteger(queryYear) ? queryYear : undefined)
 </script>
-
-<style scoped>
-.review-page {
-  position: fixed;
-  inset: 0;
-  background-color: var(--bg-primary);
-  color: var(--text-primary);
-  z-index: 9999;
-  font-family:
-    'MiSans',
-    system-ui,
-    -apple-system,
-    sans-serif;
-  overflow: hidden;
-}
-
-/* 状态屏幕 */
-.state-screen {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  background-color: var(--bg-primary);
-  z-index: 50;
-}
-
-.loading .spinner {
-  width: 3rem;
-  height: 3rem;
-  border: 4px solid var(--overlay-20);
-  border-top-color: var(--color-collab); /* brand-purple */
-  border-radius: 50%;
-  animation: spin 1s linear infinite;
-}
-
-.loading-text {
-  margin-top: 1rem;
-  color: var(--text-muted);
-  font-size: 0.875rem;
-  animation: pulse 2s infinite;
-}
-
-.error .icon-warning {
-  font-size: 3rem;
-  color: var(--color-error);
-  margin-bottom: 1rem;
-}
-
-.error-title {
-  font-size: 1.25rem;
-  font-weight: 700;
-  margin-bottom: 0.5rem;
-}
-
-.error-desc {
-  color: var(--year-review-text-tertiary);
-  font-size: 0.875rem;
-  margin-bottom: 1.5rem;
-}
-
-.retry-btn {
-  padding: 0.5rem 1.5rem;
-  background: var(--overlay-10);
-  border-radius: 9999px;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  transition: background 0.2s;
-}
-
-.retry-btn:hover {
-  background: var(--overlay-20);
-}
-
-.empty .empty-icon-circle {
-  width: 5rem;
-  height: 5rem;
-  background: var(--panel-bg-dark);
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 1.5rem;
-}
-
-.empty-icon {
-  font-size: 2.25rem;
-}
-
-.empty-title {
-  font-size: 1.5rem;
-  font-weight: 700;
-  margin-bottom: 0.5rem;
-}
-
-.empty-desc {
-  color: var(--year-review-text-tertiary);
-  margin-bottom: 2rem;
-}
-
-.home-btn {
-  padding: 0.75rem 2rem;
-  background: var(--color-collab);
-  border-radius: 9999px;
-  font-weight: 700;
-  box-shadow: 0 10px 15px -3px var(--year-review-home-btn-shadow);
-  transition: background 0.2s;
-}
-
-.home-btn:hover {
-  background: var(--color-collab-hover);
-}
-
-/* 幻灯片容器 */
-.slides-container {
-  width: 100%;
-  height: 100%;
-  position: relative;
-  overflow: hidden;
-}
-
-.slide-wrapper {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  will-change: transform;
-}
-
-/* 指示器 */
-.indicators {
-  position: absolute;
-  right: 1rem;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 50;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.indicator-dot {
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 9999px;
-  background: var(--overlay-30);
-  transition: all 0.3s;
-}
-
-.indicator-dot:hover {
-  background: var(--overlay-60);
-}
-
-.indicator-dot.active {
-  height: 1.5rem;
-  background: var(--text-primary);
-}
-
-/* 滚动提示 */
-.scroll-hint {
-  position: absolute;
-  bottom: 2rem;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 40;
-  color: var(--overlay-40);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  pointer-events: none;
-}
-
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 0.5s ease;
-}
-
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
-}
-</style>

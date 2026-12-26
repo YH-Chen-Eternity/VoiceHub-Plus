@@ -30,7 +30,9 @@ const BROADCASTER_ALLOWED_PATTERNS = [
 const SUPER_ADMIN_ONLY_PATTERNS = [
   /^\/api\/admin\/database(?:\/|$)/,
   /^\/api\/admin\/db-status$/,
-  /^\/api\/admin\/fix-sequence$/
+  /^\/api\/admin\/fix-sequence$/,
+  // 年度报告为全站聚合口径，ADMIN 一律拒绝
+  /^\/api\/admin\/year-review(?:\/|$)/
 ]
 
 const SONG_ADMIN_ALLOWED_PATTERNS = [

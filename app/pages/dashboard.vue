@@ -373,6 +373,14 @@ Modified by YH-Chen on 2026-10-17
             >
               <LazyAdminPermissionMatrix />
             </div>
+
+            <!-- 系统年度报告 -->
+            <div
+              v-if="activeTab === 'year-review' && canOpenPage('year-review')"
+              class="animate-in fade-in slide-in-from-bottom-4 duration-500"
+            >
+              <LazyAdminYearReviewPanel />
+            </div>
             </template>
           </div>
         </main>
@@ -391,6 +399,8 @@ import { useLocale } from '~/utils/locale'
 import { useScrollMemory } from '~/composables/useScrollMemory'
 
 const LazyBroadcastPlayback = defineAsyncComponent(() => import('~/components/Admin/BroadcastPlayback.vue'))
+// 年度报告面板体量大且仅超级管理员可见，按需加载
+const LazyAdminYearReviewPanel = defineAsyncComponent(() => import('~/components/Admin/YearReviewPanel.vue'))
 
 // 使用站点配置
 const { siteTitle, initSiteConfig } = useSiteConfig()
@@ -451,7 +461,8 @@ const plusPagePermissions = {
   announcement: 'system-settings:write',
   'attack-logs': 'priv:audit',
   'edge-protection': 'priv:admin-console',
-  'ops-notification': 'notifications:write'
+  'ops-notification': 'notifications:write',
+  'year-review': 'priv:year-review'
 }
 
 const canOpenPage = (page) => {

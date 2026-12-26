@@ -1323,7 +1323,7 @@ VoiceHub/
 │   │       ├── theme-protection.css # 主题保护样式（浏览器兼容性）
 │   │       ├── transitions.css    # 过渡动画样式
 │   │       ├── variables.css      # 全局基础样式与媒体查询
-│   │       ├── year-review.css    # 年度回顾样式
+│   │       ├── year-review.css    # 年度报告样式
 │   │       └── themes/            # 主题目录
 │   │           ├── dark.css         # 深色主题设计变量
 │   │           ├── light.css        # 亮色主题设计变量
@@ -1479,14 +1479,27 @@ VoiceHub/
 │   │   │   ├── AppLoadingScreen.vue   # 启动加载屏幕组件
 │   │   │   ├── SongComments.vue       # 网易云与QQ音乐评论组件
 │   │   │   └── WarpCanvas.vue         # 动态画布背景组件
-│   │   ├── year-review/       # 年度回顾组件
-│   │   │   ├── IntroSlide.vue     # 开场页
-│   │   │   ├── FirstSongSlide.vue # 第一首歌页
-│   │   │   ├── ArtistSlide.vue    # 艺术家页
-│   │   │   ├── StatsSlide.vue     # 统计页
-│   │   │   ├── MiscSlide.vue      # 杂项页
-│   │   │   ├── OutroSlide.vue     # 结尾页
-│   │   │   └── ShareCard.vue      # 分享卡片
+│   │   ├── year-review/       # 年度报告组件
+│   │   │   ├── YrPage.vue         # 单屏容器（背景层 / 内容层 / 浮层插槽）
+│   │   │   ├── YrCover.vue        # 专辑封面框（尺寸收敛与加载降级）
+│   │   │   ├── YrAvatar.vue       # 圆形头像框
+│   │   │   ├── YrShareDialog.vue  # 分享弹窗（生成链接 / 卡片预览 / 撤销）
+│   │   │   ├── YrEntryDialog.vue  # 首页入口弹窗（12 月与 1 月自动弹一次）
+│   │   │   ├── YrScreen01Cover.vue    # 01 封面
+│   │   │   ├── YrScreen02Totals.vue   # 02 点歌总量
+│   │   │   ├── YrScreen03Artists.vue  # 03 年度歌手
+│   │   │   ├── YrScreen04Playlist.vue # 04 最爱歌单
+│   │   │   ├── YrScreen05Song.vue     # 05 年度歌曲
+│   │   │   ├── YrScreen06Favorites.vue # 06 最爱歌曲
+│   │   │   ├── YrScreen07Months.vue   # 07 月度点歌
+│   │   │   ├── YrScreen08LateNight.vue # 08 最晚投稿
+│   │   │   ├── YrScreen09Wait.vue     # 09 等待最久
+│   │   │   ├── YrScreen10Calendar.vue # 10 点歌年历
+│   │   │   ├── YrScreen11Seasons.vue  # 11 四季占比
+│   │   │   ├── YrScreen12Weather.vue  # 12 平台天气
+│   │   │   ├── YrScreen13Keyword.vue  # 13 年度关键词
+│   │   │   ├── YrScreen14Soul.vue     # 14 灵魂底色
+│   │   │   └── YrScreen15Outro.vue    # 15 结尾与分享
 │   │   └── SiteFooter.vue         # 站点页脚
 │   ├── composables/           # Vue 3 组合式API
 │   │   ├── useAdmin.ts         # 管理员功能hooks
@@ -1524,6 +1537,7 @@ VoiceHub/
 │   │   ├── useScrollMemory.ts  # 页面滚动位置记忆hooks
 │   │   ├── useSemesters.ts     # 学期管理hooks
 │   │   ├── useSiteConfig.js    # 站点配置hooks
+│   │   ├── useYearReview.ts   # 年度报告数据加载与年份切换hooks
 │   │   ├── useSongPlayer.ts    # 歌曲播放器hooks
 │   │   ├── useSchedulePlaylistSync.ts # 本标签页排期保存后的队列刷新与生命周期
 │   │   ├── useSongs.ts         # 歌曲管理hooks
@@ -1561,7 +1575,10 @@ VoiceHub/
 │   │   ├── login.vue           # 登录页面
 │   │   ├── notification-settings.vue # 通知设置页面
 │   │   ├── reset-password.vue  # 重置密码页面
-│   │   └── year-review.vue     # 年度回顾页面
+│   │   ├── year-review.vue     # 个人年度报告页面
+│   │   └── s/                  # 公开分享页
+│   │       └── year-review/
+│   │           └── [token].vue # 年度报告公开分享页（匿名可看）
 │   ├── plugins/               # Nuxt插件
 │   │   ├── auth.client.ts      # 客户端认证插件
 │   │   ├── auth.server.ts      # 服务端认证插件
@@ -1654,6 +1671,8 @@ VoiceHub/
 │       ├── schedulePlaylist.ts # 排期队列身份匹配与续播位置
 │       ├── schedulePlaylistRefresh.ts # 排期队列按需串行刷新与旧结果丢弃
 │       ├── timeUtils.ts       # 时间工具
+│       ├── year-review.ts     # 年度报告前端工具（封面地址、时间拼装、曲风文案映射）
+│       ├── year-review-entry.ts # 首页入口弹窗触发判定（展示窗口与已读标记）
 │       ├── user-archive.ts    # 账号归档判定与筛选参数解析
 │       ├── webauthn.js        # WebAuthn浏览器兼容工具
 │       ├── print-image-cache.ts # 打印导出图片下载缓存
@@ -1828,6 +1847,7 @@ VoiceHub/
 │   │   │   │   ├── song-audio/uploads/ # 歌曲音频上传会话（签发、查询、完成、取消）
 │   │   │   │   └── song-cover/uploads/ # 歌曲内嵌封面上传会话
 │   │   │   ├── system-settings/     # 系统设置API
+│   │   │   ├── year-review.get.ts    # 系统年度报告聚合（仅超级管理员）
 │   │   │   │   ├── [scope].ts       # 按模块隔离的配置读取与更新
 │   │   │   │   ├── env-oauth-import.post.ts # 导入环境变量OAuth配置
 │   │   │   │   ├── env-oauth.get.ts # 获取环境变量OAuth配置
@@ -2036,6 +2056,14 @@ VoiceHub/
 │   │   │   ├── reconnect.post.ts    # 重连数据库
 │   │   │   └── status.get.ts        # 系统状态
 │   │   ├── user/           # 用户相关API
+│   │   ├── year-review/    # 年度报告分享API
+│   │   │   └── share/
+│   │   │       ├── [id].delete.ts     # 撤销分享链接
+│   │   │       ├── [token]/
+│   │   │       │   ├── card.png.get.ts # 服务端渲染分享卡片 PNG
+│   │   │       │   └── index.get.ts    # 匿名读取分享快照
+│   │   │       ├── index.get.ts       # 列出本人已生成的分享
+│   │   │       └── index.post.ts      # 生成分享链接
 │   │   │   ├── 2fa/             # 2FA管理API
 │   │   │   │   ├── disable.post.ts  # 关闭双重认证
 │   │   │   │   ├── enable.post.ts   # 开启双重认证
@@ -2055,7 +2083,7 @@ VoiceHub/
 │   │   │   ├── legal-consent.revoke.post.ts # 撤回登录条款同意并撤销全部会话
 │   │   │   ├── sessions.delete.ts    # 撤销登录会话
 │   │   │   ├── sessions.get.ts       # 获取登录会话列表
-│   │   │   └── year-review.get.ts   # 获取年度回顾数据
+│   │   │   └── year-review.get.ts   # 获取个人年度报告数据
 │   │   └── users/          # 用户API
 │   │       ├── social-accounts/     # 社交账号管理
 │   │       │   ├── meow.delete.ts   # 删除MeoW绑定
@@ -2240,6 +2268,15 @@ VoiceHub/
 │   │   ├── user-archive.ts # 账号归档判定转发导出（权威实现在 app/utils）
 │   │   ├── user-avatar.ts  # OAuth 头像来源解析工具
 │   │   ├── user-filter.ts  # 用户列表/导出共用筛选条件构建
+│   │   ├── year-review/    # 年度报告聚合
+│   │   │   ├── pure.ts     # 纯计算（年份校验、分桶、百分位、token 校验）
+│   │   │   ├── common.ts   # 年份范围、曲风缓存读取、全站分布
+│   │   │   ├── personal.ts # 个人年度报告聚合
+│   │   │   ├── system.ts   # 系统年度报告聚合
+│   │   │   ├── share.ts    # 分享链接生成、撤销与匿名读取
+│   │   │   ├── card.ts     # 分享卡片 SVG 模板与 sharp 渲染
+│   │   │   ├── cache.ts    # 按 key 的 TTL 缓存
+│   │   │   └── scope.ts    # 系统年度报告准入判定
 │   │   ├── webauthn-config.ts # WebAuthn配置工具
 │   │   └── webauthn-token.ts # WebAuthn令牌工具
 │   └── tsconfig.json       # 服务端TypeScript配置
@@ -2264,7 +2301,9 @@ VoiceHub/
 │       └── netease-catalog.test.ts # 网易云曲库响应核验与取链回归
 ├── types/                 # TypeScript类型定义
 │   ├── global.d.ts         # 全局类型定义
-│   └── index.ts            # 通用类型定义
+│   ├── index.ts            # 通用类型定义
+│   ├── rolePages.ts        # 后台角色页面权限共享定义
+│   └── year-review.ts      # 年度报告前后端共用数据契约
 ├── docs/                  # 部署、迁移与维护文档（索引见 docs/README.md）
 ├── .env.example           # 环境变量示例文件
 ├── .gitignore             # Git忽略文件配置
@@ -2306,7 +2345,7 @@ VoiceHub/
   - **`Player/`**: 播放器相关组件
   - **`Songs/`**: 歌曲相关组件（点歌、导入、歌单等）
   - **`UI/`**: 通用UI组件（播放器、对话框、进度条等）
-  - **`year-review/`**: 年度回顾功能组件
+  - **`year-review/`**: 年度报告功能组件（15 屏 + 分享弹窗）
 - **`app/pages/`**: 页面组件，Nuxt 4 自动路由
 - **`app/composables/`**: Vue 3组合式API，业务逻辑复用
 - **`app/drizzle/`**: Drizzle ORM配置、数据库连接和迁移文件

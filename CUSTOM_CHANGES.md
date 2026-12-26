@@ -1,7 +1,7 @@
 # VoiceHub 定制源码修改说明
 
 > 首次生成：2026-10-23（对应源码包 `voicehub-plus-final2-20261023.tar.gz`）
-> 最后更新：2026-12-12
+> 最后更新：2026-12-26
 > 上游基线：`YH-Chen-Eternity/VoiceHub-Plus`（v1.6.0.8，2026-12-06 同步）
 
 本文说明「相对上游基线到底改了哪些文件、每处改动的目的、改完后的行为」。
@@ -1209,3 +1209,41 @@ DELETE FROM auth_sessions WHERE login_method = 'legacy';
 - `glob@>=11.0.0 <12.0.0` → `14.0.7`：`workbox-build@7.4.0` 引入。`workbox-build` 只调用 `globSync` 的 `cwd`/`follow`/`ignore` 三个选项，glob 14 导出同名且三项语义一致，`getManifest` 实测正常。
 - `minimatch@>=7.0.0 <11.0.1` 与 `minimatch@>=11.0.6 <11.0.10` → `11.0.12`：`webdav`、`readdir-glob`、`eslint-plugin-import-x`、`glob@11.1.0` 引入。升级前后 8 组 pattern 匹配结果逐一一致。
 - `esbuild@~0.18.20` → `0.25.12`：`@esbuild-kit/core-utils@3.3.2` 引入（drizzle-kit 链路）。`drizzle-kit generate` 实测通过。
+
+### 11.9 年度报告：个人 15 屏 + 系统报告 + 分享链路（2026-12-26）
+
+**个人年度报告**
+
+- `server/api/user/year-review.get.ts` 由 8 个指标扩到完整报告：总量、年度第一首歌、年度歌手 Top 10、年度歌曲 Top 10、12 个月投稿与当月歌手、四季占比、平台占比、等待最久、最晚投稿时刻、点歌天数与最长连续、年度关键词、灵魂底色。新增 `year` 参数，缺省取北京当前年，越界与格式错误返回 `YEAR_REVIEW_YEAR_OUT_OF_RANGE`。
+- `server/utils/year-review/pure.ts` 收敛纯计算：年份参数校验、北京时间年份边界、统计截止日期、中位数、百分位、时段与季节划分、最长连续天数、投稿到播出天数、分享 token 校验。`common.ts` 负责年份范围（首条投稿年份为下限）、曲风缓存读取、全站点歌天数分布；`personal.ts` 做聚合并按 `userId:year` 缓存 5 分钟。
+- 口径按数据可得性定：库里没有播放记录与收听时长，第 8 屏为「最晚投稿时刻」、第 2 屏不含收听时长；`songs` 表无 `album` 列，第 6 屏为「最爱歌曲」；`playedAt` 只在标记已播放时写入，等待时长只统计 `played=true` 的投稿。
+- 百分位取「点歌天数超过全站百分之多少的用户」，分布为全站聚合，按年缓存 10 分钟，样本少于 5 人时返回 null 不给结论。
+
+**系统年度报告**
+
+- `server/api/admin/year-review.get.ts` 聚合全站业务指标：投稿与播出、12 个月趋势、峰值日、用户规模与年级分布、投票、排期与开播、学期、重播、联合投稿、点歌券、社区、公告与改名、音源插件、存储、通知、在线峰值、上年同比。不含攻击日志、登录失败、审计与 API 调用量。
+- 权限走新增私有码 `priv:year-review`：登记进 `PRIVATE_PERMISSION_CODES`（只有持 `*` 的超管模板生效，`priv:*` 域通配覆盖不到）、`ADMIN_ROUTE_RULES`、`SUPER_ADMIN_ONLY_PATTERNS`、`ADMIN_PAGE_CAPABILITIES`、`SUPER_ADMIN_ONLY_PAGES`，ADMIN 一律 403。
+- 聚合按年缓存 10 分钟；同比在上年无任何数据时整块隐藏。
+
+**分享链路**
+
+- 新增 `YearReviewShare` 表：token 只存 sha256，`payload` 存脱敏快照，30 天过期，可撤销。生成时返回一次明文 token，列表页不回链接。
+- `POST/GET /api/year-review/share`、`DELETE /api/year-review/share/:id`、`GET /api/year-review/share/:token`、`GET /api/year-review/share/:token/card.png`。匿名只放行 64 位十六进制 token 的 GET/HEAD，公开端点限流 60 次/分、卡片 30 次/分。
+- `server/utils/year-review/card.ts` 用 SVG 模板加 sharp 出 1080×1920 与 1080×1440 两档 PNG，封面按 `IMAGE_PROXY_ALLOWED_HOSTS` 校验后拉取并只按魔数放行栅格图，卡片图单独设 `Cache-Control: public, max-age=600`（覆盖 `/api/**` 的 no-store）。
+- 公开页 `app/pages/s/year-review/[token].vue` 输出 `og:title` / `og:description` / 绝对地址 `og:image` 与 `noindex`，微信内（`detectEmbeddedBrowser().isWeChat`）出右上角引导遮罩。`app/middleware/auth.global.ts` 放行 `/s/` 前缀且不参与强制改密门控。
+
+**前端**
+
+- `app/pages/year-review.vue` 重写为 15 屏翻页容器，只挂载当前屏与相邻屏（15 屏全量渲染会拖死浏览器）；年份切换、滚轮/键盘/触摸翻页、空态与错误态重试。
+- 新增 `app/components/year-review/`：`YrPage`（背景层/内容层/浮层插槽）、`YrCover`、`YrAvatar`（封面尺寸收敛与「直连 → 站内代理 → 占位图」三级降级）、`YrShareDialog` 与 15 个 `YrScreen*`；删除旧 6 个 slide 与无引用的 `ShareCard.vue`。
+- `app/assets/css/year-review.css` 按网易云年度报告版式重写，封面用真实专辑图，列表铺满并出血到屏幕边缘。
+- 入口：首页用户下拉与账号页各加「年度报告」；后台侧边栏新增「数据报告」分组与 `year-review` 菜单项。
+- 首页自动弹窗：`app/utils/year-review-entry.ts` 判定展示窗口（北京时间 12 月弹当年、1 月弹上一年，其余月份不弹），按「用户 + 年份」写 localStorage，关闭即视为已读；`app/components/year-review/YrEntryDialog.vue` 沿用封面屏版式。触发点放在启动遮罩淡出之后，登录态晚于首屏建立时补判定一次；`/year-review` 支持 `?year=` 深链。
+- 移除 `app/pages/index.vue` 里 228 行无模板对应的年度报告弹窗样式。
+
+**数据库与规范同步**
+
+- 新增两张表：`YearReviewShare`（分享链接）与 `SongTypeCache`（曲风解析结果缓存，`resolveSongTypes` 原先现查现用不落库）；`Vote` 增加 `vote_created_at_idx` 支撑按年聚合。迁移由 `pnpm db:generate:name` 生成。
+- 新增错误码 8 个，三处同步（`SERVER_ERROR_CODES` + zh/en `serverErrors`）；`app/utils/timeUtils.ts` 补 `getBeijingMinute`；双语词典 `pages.yearReview` 223 键、`admin.yearReview` 109 键，两文件结构一致。
+- 服务端只返回事实（数值、键、原始曲风名），文案全在前端词典，双语可对齐。
+- 新增 `tests/server/year-review.test.ts` 13 项与 `tests/frontend/year-review-entry.test.ts` 9 项；`pnpm test` 全量 1307 项通过，服务端类型检查通过。
