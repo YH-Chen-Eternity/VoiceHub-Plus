@@ -21,10 +21,9 @@
     </p>
 
     <template #overlay>
-      <div class="yr-capsule">
-        <span><Icon name="rotate-cw" /></span>
-        <span><Icon name="disc" /></span>
-      </div>
+      <button type="button" class="yr-close" :aria-label="closeLabel" @click="emit('home')">
+        <Icon name="x" :size="16" />
+      </button>
       <svg
         class="yr-up"
         width="24"
@@ -55,10 +54,13 @@ defineProps({
   active: { type: Boolean, default: false }
 })
 
-const { yearReview } = useLocale()
+const { yearReview, common } = useLocale()
 const text = computed(() => yearReview.value?.screens?.seasons || {})
+const closeLabel = computed(() => common.value?.close || '关闭')
 const seasons = computed(() => yearReview.value?.seasons || {})
 
 const seasonName = (key) => seasons.value[key] || ''
 const seasonDesc = (key) => seasons.value[`${key}Desc`] || ''
+const emit = defineEmits(['home'])
+
 </script>

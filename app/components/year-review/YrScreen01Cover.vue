@@ -30,10 +30,9 @@
     <span class="yr-cover__kw">{{ text.keyword(word) }}</span>
 
     <template #overlay>
-      <div class="yr-capsule">
-        <span><Icon name="rotate-cw" /></span>
-        <span><Icon name="disc" /></span>
-      </div>
+      <button type="button" class="yr-close" :aria-label="closeLabel" @click="emit('home')">
+        <Icon name="x" :size="16" />
+      </button>
       <svg class="yr-kid" width="64" height="64" viewBox="0 0 60 60" fill="currentColor" aria-hidden="true">
         <circle cx="30" cy="12" r="6" />
         <path d="M30 20 C24 20 22 26 22 32 L22 42 L27 42 L27 56 L33 56 L33 42 L38 42 L38 32 C38 26 36 20 30 20Z" />
@@ -70,8 +69,11 @@ const props = defineProps({
   active: { type: Boolean, default: false }
 })
 
-const { yearReview } = useLocale()
+const { yearReview, common } = useLocale()
 const text = computed(() => yearReview.value?.screens?.cover || {})
+const closeLabel = computed(() => common.value?.close || '关闭')
 // 年度关键词取投稿最多的时段
 const word = computed(() => yearReview.value?.periods?.[props.data.keyword?.periodKey]?.word || '')
+const emit = defineEmits(['home'])
+
 </script>

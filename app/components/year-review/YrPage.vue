@@ -1,5 +1,10 @@
 <template>
-  <div class="yr-page" :class="{ 'is-active': active }" :style="pageStyle">
+  <div
+    class="yr-page"
+    :class="{ 'is-active': active }"
+    :data-ink="inkKind"
+    :style="pageStyle"
+  >
     <slot name="background" />
     <div class="yr-page__body" :class="bodyClass">
       <slot />
@@ -23,13 +28,15 @@ const props = defineProps({
   bodyClass: { type: String, default: '' }
 })
 
+// 文字色深浅写成 data attribute，供 .yr-page[data-ink] 选择器匹配
+const inkKind = computed(() =>
+  props.ink && props.ink.toLowerCase() !== '#ffffff' ? 'dark' : 'light'
+)
+
 const pageStyle = computed(() => {
   const style = {}
   if (props.bg) style['--bg'] = props.bg
-  if (props.ink) {
-    style['--ink'] = props.ink
-    style['data-ink'] = props.ink.toLowerCase() === '#ffffff' ? 'light' : 'dark'
-  }
+  if (props.ink) style['--ink'] = props.ink
   if (props.hl) style['--hl'] = props.hl
   if (props.hl2) style['--hl2'] = props.hl2
   return style

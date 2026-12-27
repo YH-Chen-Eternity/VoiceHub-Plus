@@ -40,10 +40,9 @@
     </div>
 
     <template #overlay>
-      <div class="yr-capsule">
-        <span><Icon name="rotate-cw" /></span>
-        <span><Icon name="disc" /></span>
-      </div>
+      <button type="button" class="yr-close" :aria-label="closeLabel" @click="emit('home')">
+        <Icon name="x" :size="16" />
+      </button>
       <svg
         class="yr-up"
         width="24"
@@ -75,8 +74,9 @@ const props = defineProps({
   active: { type: Boolean, default: false }
 })
 
-const { yearReview } = useLocale()
+const { yearReview, common } = useLocale()
 const text = computed(() => yearReview.value?.screens?.months || {})
+const closeLabel = computed(() => common.value?.close || '关闭')
 const monthLabel = (month) => yearReview.value?.activeMonth?.(month) ?? month
 
 const max = computed(() => Math.max(0, ...props.data.months))
@@ -93,4 +93,6 @@ const monthCover = (index) => {
   const songs = props.data.topSongs
   return songs.length ? songs[index % songs.length].cover || '' : ''
 }
+const emit = defineEmits(['home'])
+
 </script>

@@ -7,7 +7,7 @@ import { createApiError } from '~~/server/utils/apiError'
 import { SERVER_ERROR_CODES } from '~~/server/config/constants'
 import { resolveSongTypes } from '~~/server/utils/song-type-resolver'
 import type { YearReviewRange } from '~~/types/year-review'
-import { parseYearParam } from './pure'
+import { parseYearParam, yearBounds } from './pure'
 
 /** 可查询的年份范围：下限为首条投稿所在年份，上限为北京当前年 */
 export const resolveYearRange = async (): Promise<YearReviewRange> => {

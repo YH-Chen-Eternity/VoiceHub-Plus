@@ -1,6 +1,8 @@
 /* Modified by YH-Chen-Eternity on 2026-10-23 */
 
 // Modified by YH-Chen on 2026-10-17
+import { yearReviewCardEnUS } from './year-review-card'
+
 export const siteConfig = {
   pageTitle: 'Site Configuration',
   pageDescription: 'Manage global site properties, branding, request rules, and security policies',
@@ -1555,27 +1557,7 @@ export const pages = {
       migu: 'Migu Music',
       tencent: 'QQ Music'
     },
-    card: {
-      titlePersonal: (year: number) => `${year} Song Request Report`,
-      titleSystem: (year: number) => `${year} Annual Report`,
-      headlinePersonal: 'You requested',
-      headlineSystem: 'The station received',
-      unitRequests: 'songs',
-      unitSubmissions: 'submissions',
-      played: 'Played',
-      playedRate: 'Played rate',
-      votesCast: 'Votes cast',
-      likesReceived: 'Likes received',
-      activeDays: 'Active days',
-      longestStreak: 'Longest streak',
-      topArtist: 'Top artist',
-      topPlatform: 'Top platform',
-      newUsers: 'New users',
-      activeUsers: 'Active users',
-      totalVotes: 'Total votes',
-      communityPosts: 'Posts',
-      footer: 'Scan for the full report'
-    },
+    card: yearReviewCardEnUS,
     screens: {
       cover: {
         eyebrow: 'ANNUAL REPORT',
@@ -1760,12 +1742,6 @@ export const pages = {
         `${requests} requests this year, ${played} played, ${votes} votes cast`,
       publicDescSystem: (total: string, played: string, newUsers: string) =>
         `${total} submissions this year, ${played} played, ${newUsers} new users`
-    },
-    entry: {
-      title: 'My year in review',
-      desc: (year: number) => `See your ${year} song request report`,
-      open: 'View report',
-      systemTitle: 'System annual report'
     },
     entry: {
       title: 'My year in review',

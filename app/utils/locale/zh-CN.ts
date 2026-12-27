@@ -6,6 +6,8 @@
  * 后续如需多语言支持，可基于此结构扩展其他语言文件并接入 vue-i18n。
  */
 
+import { yearReviewCardZhCN } from './year-review-card'
+
 export const siteConfig = {
   pageTitle: '站点配置',
   pageDescription: '管理站点全局属性、视觉识别、点歌逻辑及系统安全策略',
@@ -1534,27 +1536,7 @@ export const pages = {
       migu: '咪咕音乐',
       tencent: 'QQ音乐'
     },
-    card: {
-      titlePersonal: (year: number) => `${year} 年度点歌报告`,
-      titleSystem: (year: number) => `${year} 年度报告`,
-      headlinePersonal: '这一年你一共点了',
-      headlineSystem: '这一年全站收到',
-      unitRequests: '次点歌',
-      unitSubmissions: '次投稿',
-      played: '已播出',
-      playedRate: '播出率',
-      votesCast: '投出票数',
-      likesReceived: '收到点赞',
-      activeDays: '点歌天数',
-      longestStreak: '最长连续',
-      topArtist: '年度歌手',
-      topPlatform: '主力平台',
-      newUsers: '新增用户',
-      activeUsers: '活跃用户',
-      totalVotes: '总投票',
-      communityPosts: '社区帖子',
-      footer: '扫码查看完整报告'
-    },
+    card: yearReviewCardZhCN,
     screens: {
       cover: {
         eyebrow: 'ANNUAL REPORT',
@@ -1739,12 +1721,6 @@ export const pages = {
         `全年点歌 ${requests} 次，播出 ${played} 首，投出 ${votes} 票`,
       publicDescSystem: (total: string, played: string, newUsers: string) =>
         `全年投稿 ${total} 次，播出 ${played} 首，新增用户 ${newUsers} 位`
-    },
-    entry: {
-      title: '我的年度报告',
-      desc: (year: number) => `看看你的 ${year} 点歌报告`,
-      open: '查看报告',
-      systemTitle: '系统年度报告'
     },
     entry: {
       title: '我的年度报告',

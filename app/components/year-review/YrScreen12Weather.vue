@@ -34,10 +34,9 @@
     </div>
 
     <template #overlay>
-      <div class="yr-capsule">
-        <span><Icon name="rotate-cw" /></span>
-        <span><Icon name="disc" /></span>
-      </div>
+      <button type="button" class="yr-close" :aria-label="closeLabel" @click="emit('home')">
+        <Icon name="x" :size="16" />
+      </button>
       
       <svg
         class="yr-up"
@@ -70,9 +69,10 @@ const props = defineProps({
   active: { type: Boolean, default: false }
 })
 
-const { yearReview, currentLocale } = useLocale()
+const { yearReview, common, currentLocale } = useLocale()
 const { siteConfig } = useSiteConfig()
 const text = computed(() => yearReview.value?.screens?.weather || {})
+const closeLabel = computed(() => common.value?.close || '关闭')
 
 // 天气词典只收录内置平台，其余归 other
 const weather = computed(() => {
@@ -81,4 +81,6 @@ const weather = computed(() => {
 })
 
 const platformName = (key) => platformLabel(key, siteConfig.value, currentLocale.value)
+const emit = defineEmits(['home'])
+
 </script>

@@ -30,6 +30,7 @@ import {
   percent,
   percentileOf,
   periodOfHour,
+  SEASON_KEYS,
   seasonOfMonth,
   waitDays,
   yearBounds
@@ -43,9 +44,6 @@ const DISTRIBUTION_TTL_MS = 10 * 60 * 1000
 
 const reportCache = createKeyedTtlCache<PersonalYearReview>(REPORT_TTL_MS, REPORT_CACHE_ENTRIES)
 const distributionCache = createKeyedTtlCache<number[]>(DISTRIBUTION_TTL_MS, 8)
-
-/** 夜间时段：22:00 至次日 05:00 */
-const isLateNightHour = (hour: number) => hour >= 22 || hour < 5
 
 interface SongRow {
   id: number
@@ -170,12 +168,18 @@ const buildPersonalReport = async (
   if (!rows.length && votesCast === 0) return emptyReport(year, range, siteTitle, profile)
 
   const songIds = rows.map((row) => row.id)
-  // 投稿收到的赞按 songId 聚合，走 vote_song_user_unique 索引
+  // 投稿收到的赞按 songId 聚合并限定在统计年内，与系统报告口径一致；走 vote_created_at_idx 与 vote_song_user_unique
   const voteRows = songIds.length
     ? await db
         .select({ songId: votes.songId, count: sql<number>`count(*)::int` })
         .from(votes)
-        .where(inArray(votes.songId, songIds))
+        .where(
+          and(
+            inArray(votes.songId, songIds),
+            gte(votes.createdAt, start),
+            lt(votes.createdAt, end)
+          )
+        )
         .groupBy(votes.songId)
     : []
   const votesBySong = new Map(voteRows.map((row) => [row.songId, Number(row.count)]))

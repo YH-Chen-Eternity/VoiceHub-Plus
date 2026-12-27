@@ -23,10 +23,9 @@
     </div>
 
     <template #overlay>
-      <div class="yr-capsule">
-        <span><Icon name="rotate-cw" /></span>
-        <span><Icon name="disc" /></span>
-      </div>
+      <button type="button" class="yr-close" :aria-label="closeLabel" @click="emit('home')">
+        <Icon name="x" :size="16" />
+      </button>
       <svg
         class="yr-up"
         width="24"
@@ -58,8 +57,9 @@ const props = defineProps({
   active: { type: Boolean, default: false }
 })
 
-const { yearReview } = useLocale()
+const { yearReview, common } = useLocale()
 const text = computed(() => yearReview.value?.screens?.soul || {})
+const closeLabel = computed(() => common.value?.close || '关闭')
 
 const trait = computed(() => {
   const traits = yearReview.value?.soulTraits || {}
@@ -76,4 +76,6 @@ const mosaicCovers = computed(() => {
   if (!pool.length) return new Array(55).fill('')
   return Array.from({ length: 55 }, (_, index) => pool[index % pool.length])
 })
+const emit = defineEmits(['home'])
+
 </script>

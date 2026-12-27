@@ -17,10 +17,9 @@
     <p class="yr-lede" style="margin-bottom: auto">{{ text.playedLine(song.played) }}</p>
 
     <template #overlay>
-      <div class="yr-capsule">
-        <span><Icon name="rotate-cw" /></span>
-        <span><Icon name="disc" /></span>
-      </div>
+      <button type="button" class="yr-close" :aria-label="closeLabel" @click="emit('home')">
+        <Icon name="x" :size="16" />
+      </button>
       <svg
         class="yr-up"
         width="24"
@@ -52,8 +51,9 @@ const props = defineProps({
   active: { type: Boolean, default: false }
 })
 
-const { yearReview } = useLocale()
+const { yearReview, common } = useLocale()
 const text = computed(() => yearReview.value?.screens?.song || {})
+const closeLabel = computed(() => common.value?.close || '关闭')
 
 const song = computed(() => props.data.topSongs[0] || null)
 
@@ -66,4 +66,6 @@ const wallCovers = computed(() => {
   if (!list.length) return []
   return Array.from({ length: 6 }, (_, index) => list[(index * 3) % list.length])
 })
+const emit = defineEmits(['home'])
+
 </script>

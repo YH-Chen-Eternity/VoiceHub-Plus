@@ -45,11 +45,10 @@
     >
       <component
         :is="screen.component"
-        v-for="screen in screens"
+        v-for="screen in mountedScreens"
         :key="screen.id"
-        v-show="isMounted(screen.index)"
         :data="data"
-        :active="index === screen.index"
+        :active="activeIndex === screen.index"
         @share="openShare"
         @home="goHome"
       />
@@ -86,7 +85,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import AppSpinner from '~/components/UI/Common/AppSpinner.vue'
 import YrShareDialog from '~/components/year-review/YrShareDialog.vue'
 import YrScreen01Cover from '~/components/year-review/YrScreen01Cover.vue'
@@ -116,6 +115,8 @@ const { year, data, pending, errorMessage, years, isEmpty, load, switchYear } =
   useYearReview('/api/user/year-review')
 
 const index = ref(0)
+// is-active 单独一个状态：目标屏挂载并完成首帧绘制后再点亮，CSS 过渡才会播放
+const activeIndex = ref(0)
 const shareOpen = ref(false)
 let animating = false
 let touchY = 0
@@ -147,7 +148,9 @@ const screens = computed(() => {
 })
 
 // 只挂载当前屏与相邻屏：15 屏全量渲染 SVG 滤镜与封面会拖死浏览器
-const isMounted = (i) => Math.abs(i - index.value) <= 1
+const mountedScreens = computed(() =>
+  screens.value.filter((screen) => Math.abs(screen.index - index.value) <= 1)
+)
 
 const goTo = (target) => {
   if (animating) return
@@ -155,6 +158,14 @@ const goTo = (target) => {
   if (next === index.value) return
   animating = true
   index.value = next
+  // 目标屏挂载后跨两帧再给 is-active：首帧先绘制 opacity:0，过渡才会播放
+  nextTick(() => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        activeIndex.value = next
+      })
+    })
+  })
   setTimeout(() => {
     animating = false
   }, 520)
@@ -196,6 +207,7 @@ const goHome = () => navigateTo('/')
 
 watch(year, () => {
   index.value = 0
+  activeIndex.value = 0
 })
 
 onMounted(() => {

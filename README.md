@@ -1612,6 +1612,7 @@ VoiceHub/
 │       ├── locale/            # 国际化语言资源
 │       │   ├── en-US.ts       # 英文语言包
 │       │   ├── index.ts       # 语言状态、切换及回退逻辑
+│       │   ├── year-review-card.ts # 年度报告分享卡片文案（前后端共用）
 │       │   └── zh-CN.ts       # 简体中文语言包
 │       ├── lyric/             # 歌词处理工具
 │       │   ├── exclude.ts     # 歌词排除规则

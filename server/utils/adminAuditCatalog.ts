@@ -45,7 +45,9 @@ const LEGACY_ACTIONS: Record<string, string> = {
 const AUDITED_GET_PATHS = new Set([
   '/api/admin/users/export',
   '/api/admin/card-codes/export',
-  '/api/admin/backup/download'
+  '/api/admin/backup/download',
+  // 系统年度报告是全站聚合口径（用户规模、投稿、投票、社区、存储等），读取需留痕
+  '/api/admin/year-review'
 ])
 
 function clip(value: unknown, max: number): string {
@@ -265,6 +267,7 @@ function actionLabelForPath(method: string, pathname: string): string | null {
   if (p === '/api/admin/grade-class/initialize' && m === 'POST') return '初始化年级班级'
 
   if (p === '/api/admin/permanent-bans' && m === 'POST') return '解除封禁'
+  if (p === '/api/admin/year-review' && m === 'GET') return '查看系统年度报告'
 
   // 边缘防护与运维通知（本轮新增配置面）
   if (p === '/api/admin/edge-config' && m === 'PUT') return '更新边缘防护配置'

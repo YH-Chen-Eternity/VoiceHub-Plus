@@ -14,7 +14,7 @@ import type {
   YearReviewShareItem
 } from '~~/types/year-review'
 import { resolveYearRange } from './common'
-import { isValidShareToken, shareCardPath, sharePath } from './pure'
+import { sharePath } from './pure'
 import { getPersonalYearReview } from './personal'
 import { getSystemYearReview } from './system'
 
@@ -24,10 +24,15 @@ const SHARE_TTL_DAYS = 30
 const MAX_ACTIVE_SHARES = 5
 /** 浏览计数的写库节流：同一链接每 5 分钟最多写一次，避免公开页被刷成写放大 */
 const VIEW_COUNT_INTERVAL_MS = 5 * 60 * 1000
+/** 节流戳条目上限，超出后整体清空重建 */
+const VIEW_WRITE_TRACK_LIMIT = 2000
 /** 过期记录的保留期，超过后由生成流程顺带清理 */
 const EXPIRED_RETENTION_MS = 7 * 86400000
 
 const lastViewWrite = new Map<string, number>()
+
+// uuid 列按此格式解析；放行畸形值会让数据库抛 22P02 而不是返回 400
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex')
 
@@ -65,13 +70,18 @@ export const loadShareByToken = async (token: string) => {
   return row
 }
 
+/** 写入浏览计数的节流戳；容量超限时清空重建，避免按分享 id 无限增长 */
+const markViewWrite = (shareId: string, now: number): boolean => {
+  if (now - (lastViewWrite.get(shareId) ?? 0) < VIEW_COUNT_INTERVAL_MS) return false
+  if (lastViewWrite.size >= VIEW_WRITE_TRACK_LIMIT) lastViewWrite.clear()
+  lastViewWrite.set(shareId, now)
+  return true
+}
+
 /** 公开页读快照；浏览计数按链接节流后写库 */
 export const readShareByToken = async (token: string) => {
   const row = await loadShareByToken(token)
-  const now = getServerTimestamp()
-  const last = lastViewWrite.get(row.id) ?? 0
-  if (now - last >= VIEW_COUNT_INTERVAL_MS) {
-    lastViewWrite.set(row.id, now)
+  if (markViewWrite(row.id, getServerTimestamp())) {
     void db
       .update(yearReviewShares)
       .set({ viewCount: sql`${yearReviewShares.viewCount} + 1` })
@@ -186,7 +196,7 @@ export const createShare = async (event: H3Event, input: CreateShareInput) => {
 
 /** 撤销分享：仅创建者可撤，系统报告需超管 */
 export const revokeShare = async (id: string, userId: number, isSuperAdmin: boolean) => {
-  if (!/^[0-9a-f-]{36}$/i.test(id)) {
+  if (!UUID_PATTERN.test(id)) {
     throw createApiError(400, SERVER_ERROR_CODES.COMMON_INVALID_PARAMS, '分享 ID 格式不正确')
   }
   const rows = await db.select().from(yearReviewShares).where(eq(yearReviewShares.id, id)).limit(1)

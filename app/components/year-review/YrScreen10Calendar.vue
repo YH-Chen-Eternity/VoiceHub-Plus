@@ -34,10 +34,9 @@
     </div>
 
     <template #overlay>
-      <div class="yr-capsule">
-        <span><Icon name="rotate-cw" /></span>
-        <span><Icon name="disc" /></span>
-      </div>
+      <button type="button" class="yr-close" :aria-label="closeLabel" @click="emit('home')">
+        <Icon name="x" :size="16" />
+      </button>
       <svg
         class="yr-up"
         width="24"
@@ -68,8 +67,9 @@ const props = defineProps({
   active: { type: Boolean, default: false }
 })
 
-const { yearReview } = useLocale()
+const { yearReview, common } = useLocale()
 const text = computed(() => yearReview.value?.screens?.calendar || {})
+const closeLabel = computed(() => common.value?.close || '关闭')
 const monthLabel = (month) => yearReview.value?.activeMonth?.(month) ?? month
 
 // 每月天数固定按平年，点亮规则照设计稿的伪随机种子
@@ -93,4 +93,6 @@ const calendar = computed(() => {
 const percentile = computed(() =>
   Number.isFinite(props.data.activity?.percentile) ? props.data.activity.percentile : null
 )
+const emit = defineEmits(['home'])
+
 </script>

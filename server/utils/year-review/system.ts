@@ -27,7 +27,7 @@ import {
   users,
   votes
 } from '~/drizzle/schema'
-import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, notInArray, sql } from 'drizzle-orm'
 import { formatDateTime, getBeijingDateString } from '~/utils/timeUtils'
 import { getServerTimestamp } from '~~/server/utils/serverTime'
 import { getSiteTitle } from '~~/server/utils/siteUtils'
@@ -48,6 +48,9 @@ const countOf = async (table: any, where: any): Promise<number> => {
   const rows = await db.select({ count: sql<number>`count(*)::int` }).from(table).where(where)
   return Number(rows[0]?.count ?? 0)
 }
+
+// 用户规模口径与站内其他统计一致：待审核、已拒绝、已注销、已合并、待注销都不计入
+const USER_STATUS_EXCLUDED = ['pending', 'rejected', 'withdrawn', 'merged', 'pending_deletion']
 
 /** 12 个月分桶按北京时间在 JS 里做，不在 SQL 里做时区运算 */
 const bucketByMonth = (dates: readonly Date[]): number[] => {
@@ -128,8 +131,15 @@ const buildSystemReport = async (
       .where(and(gte(songs.createdAt, start), lt(songs.createdAt, end))),
     countVotes(year),
     countActiveUsers(year),
-    countOf(users, and(gte(users.createdAt, start), lt(users.createdAt, end))),
-    countOf(users, sql`true`)
+    countOf(
+      users,
+      and(
+        gte(users.createdAt, start),
+        lt(users.createdAt, end),
+        notInArray(users.status, USER_STATUS_EXCLUDED)
+      )
+    ),
+    countOf(users, notInArray(users.status, USER_STATUS_EXCLUDED))
   ])
 
   const total = songRows.length
@@ -143,7 +153,13 @@ const buildSystemReport = async (
   const gradeRows = await db
     .select({ grade: users.grade, count: sql<number>`count(*)::int` })
     .from(users)
-    .where(and(isNotNull(users.grade), ne(users.grade, '')))
+    .where(
+      and(
+        isNotNull(users.grade),
+        ne(users.grade, ''),
+        notInArray(users.status, USER_STATUS_EXCLUDED)
+      )
+    )
     .groupBy(users.grade)
 
   // 投稿峰值日：北京日期分桶后取最大值
@@ -368,7 +384,14 @@ const buildSystemReport = async (
       .from(songs)
       .where(and(gte(songs.createdAt, prevBounds.start), lt(songs.createdAt, prevBounds.end))),
     countVotes(year - 1),
-    countOf(users, and(gte(users.createdAt, prevBounds.start), lt(users.createdAt, prevBounds.end)))
+    countOf(
+      users,
+      and(
+        gte(users.createdAt, prevBounds.start),
+        lt(users.createdAt, prevBounds.end),
+        notInArray(users.status, USER_STATUS_EXCLUDED)
+      )
+    )
   ])
   const prevTotal = Number(prevSongRows[0]?.total ?? 0)
   const prev =

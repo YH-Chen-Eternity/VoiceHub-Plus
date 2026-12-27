@@ -21,47 +21,39 @@ export function createKeyedTtlCache<T>(ttlMs: number, maxEntries: number) {
     }
   }
 
-  return {
-    get(key: string): T | null {
-      const entry = store.get(key)
-      if (!entry) return null
-      if (getServerTimestamp() >= entry.expiresAt) {
-        store.delete(key)
-        return null
-      }
-      return entry.value
-    },
-    set(key: string, value: T) {
+  const get = (key: string): T | null => {
+    const entry = store.get(key)
+    if (!entry) return null
+    if (getServerTimestamp() >= entry.expiresAt) {
       store.delete(key)
-      store.set(key, { value, expiresAt: getServerTimestamp() + ttlMs })
-      evict()
-    },
-    /** 命中直接返回；未命中时并发请求共用同一次加载 */
-    async resolve(key: string, load: () => Promise<T>): Promise<T> {
-      const hit = this.get(key)
-      if (hit !== null) return hit
-      const inflight = pending.get(key)
-      if (inflight) return inflight
-      const task = load()
-        .then((value) => {
-          this.set(key, value)
-          return value
-        })
-        .finally(() => {
-          pending.delete(key)
-        })
-      pending.set(key, task)
-      return task
-    },
-    invalidate(key?: string) {
-      if (key === undefined) {
-        store.clear()
-        return
-      }
-      store.delete(key)
-    },
-    get size() {
-      return store.size
+      return null
     }
+    return entry.value
   }
+
+  const set = (key: string, value: T) => {
+    store.delete(key)
+    store.set(key, { value, expiresAt: getServerTimestamp() + ttlMs })
+    evict()
+  }
+
+  /** 命中直接返回；未命中时并发请求共用同一次加载 */
+  const resolve = async (key: string, load: () => Promise<T>): Promise<T> => {
+    const hit = get(key)
+    if (hit !== null) return hit
+    const inflight = pending.get(key)
+    if (inflight) return inflight
+    const task = load()
+      .then((value) => {
+        set(key, value)
+        return value
+      })
+      .finally(() => {
+        pending.delete(key)
+      })
+    pending.set(key, task)
+    return task
+  }
+
+  return { get, set, resolve }
 }
