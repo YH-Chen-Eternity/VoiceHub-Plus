@@ -1662,3 +1662,232 @@
   background: rgba(255, 255, 255, 0.74);
   color: #1c1c21;
 }
+
+/* ============ 多端适配 ============ */
+
+/* 桌面与平板：报告是竖屏叙事，主体限宽居中，四周留底色 */
+@media (min-width: 700px) {
+  .yr-page {
+    max-width: 520px;
+    margin: 0 auto;
+    box-shadow: 0 0 0 1px var(--panel-border);
+  }
+
+  .yr-pages {
+    background: var(--bg-primary);
+  }
+}
+
+/* 屏内滚动兜底：任何视口下内容超出一屏都可滚动，不被裁切 */
+.yr-page {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.yr-page::-webkit-scrollbar {
+  display: none;
+}
+
+/* 矮视口（横屏、小屏）：压缩间距与字号 */
+@media (max-height: 700px) {
+  .yr-page {
+    padding: 38px 20px 34px;
+  }
+
+  .yr-page__body {
+    flex: 0 0 auto;
+  }
+
+  .yr-h1 {
+    font-size: 26px;
+  }
+
+  .yr-h1--xl {
+    font-size: 34px;
+  }
+
+  .yr-h1--sm {
+    font-size: 19px;
+  }
+
+  .yr-lede {
+    font-size: 14px;
+    line-height: 1.6;
+  }
+
+  .yr-cover__big {
+    font-size: 36px;
+  }
+
+  .yr-cover__halo {
+    width: 240px;
+    height: 240px;
+  }
+
+  .yr-mega {
+    font-size: 88px;
+  }
+
+  .yr-outro__next {
+    font-size: 56px;
+  }
+
+  .yr-quad__v {
+    font-size: 32px;
+  }
+
+  .yr-quad__k {
+    font-size: 24px;
+  }
+
+  .yr-cal {
+    gap: 8px 12px;
+  }
+
+  .yr-srow__track {
+    height: 24px;
+  }
+
+  .yr-hero-cover,
+  .yr-hero-cover .yr-art {
+    width: 150px;
+    height: 150px;
+  }
+}
+
+/* 小屏手机：进一步压缩 */
+@media (max-width: 359px) {
+  .yr-page {
+    padding: 40px 16px 36px;
+  }
+
+  .yr-h1 {
+    font-size: 24px;
+  }
+
+  .yr-h1--xl {
+    font-size: 32px;
+  }
+
+  .yr-cover__big {
+    font-size: 32px;
+  }
+
+  .yr-row__art {
+    width: 24px;
+    height: 24px;
+  }
+
+  .yr-row__t {
+    font-size: 12px;
+  }
+
+  .yr-cal {
+    gap: 7px 9px;
+  }
+
+  .yr-bands {
+    margin-right: -16px;
+    margin-left: -16px;
+  }
+
+  .yr-dlist {
+    width: 72%;
+  }
+}
+
+/* 超矮视口（手机横屏）：压缩纵向占用，优先保证内容完整 */
+@media (max-height: 480px) {
+  .yr-page {
+    padding: 28px 20px 26px;
+  }
+
+  .yr-h1 {
+    font-size: 22px;
+  }
+
+  .yr-h1--xl {
+    font-size: 28px;
+  }
+
+  .yr-h1--sm {
+    font-size: 17px;
+  }
+
+  .yr-tip {
+    font-size: 10.5px;
+  }
+
+  .yr-cover__big {
+    font-size: 28px;
+  }
+
+  .yr-cover__ava {
+    width: 64px;
+    height: 64px;
+  }
+
+  .yr-mega {
+    font-size: 64px;
+  }
+
+  .yr-outro__next {
+    font-size: 44px;
+  }
+
+  .yr-quad__k {
+    font-size: 20px;
+  }
+
+  .yr-quad__v {
+    font-size: 26px;
+  }
+
+  .yr-quad__cell {
+    padding: 34px 16px 16px;
+  }
+
+  .yr-quad__cell:nth-child(n + 3) {
+    padding-bottom: 34px;
+  }
+
+  .yr-rows {
+    gap: 1px;
+  }
+
+  .yr-row {
+    padding: 2px 8px;
+  }
+
+  .yr-cal {
+    gap: 5px 10px;
+  }
+
+  .yr-cal__m {
+    font-size: 13px;
+  }
+
+  .yr-srow {
+    padding-bottom: 1px;
+  }
+
+  .yr-srow__track {
+    height: 20px;
+  }
+
+  .yr-hero-cover,
+  .yr-hero-cover .yr-art {
+    width: 110px;
+    height: 110px;
+  }
+
+  .yr-btn-main {
+    height: 40px;
+    margin-top: 12px;
+  }
+
+  .yr-btn-sub {
+    height: 36px;
+  }
+}

@@ -1484,7 +1484,7 @@ VoiceHub/
 │   │   │   ├── YrCover.vue        # 专辑封面框（尺寸收敛与加载降级）
 │   │   │   ├── YrAvatar.vue       # 圆形头像框
 │   │   │   ├── YrShareDialog.vue  # 分享弹窗（生成链接 / 卡片预览 / 撤销）
-│   │   │   ├── YrEntryDialog.vue  # 首页入口弹窗（12 月与 1 月自动弹一次）
+│   │   │   ├── YearReviewPrompt.vue # 首页入口横幅与提示弹窗
 │   │   │   ├── YrScreen01Cover.vue    # 01 封面
 │   │   │   ├── YrScreen02Totals.vue   # 02 点歌总量
 │   │   │   ├── YrScreen03Artists.vue  # 03 年度歌手

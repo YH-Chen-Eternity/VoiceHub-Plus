@@ -1525,6 +1525,12 @@ export const pages = {
     goRequest: 'Request a Song',
     scrollHint: 'Swipe up to start',
     reportTitle: 'Annual Song Request Report',
+    hintLabel: 'Year in Review',
+    hintTitle: (year: number) => `Your ${year} Music Report`,
+    hintDescription: 'Look back at your song requests, votes and broadcasts this year.',
+    hintView: 'View Report',
+    hintLater: 'Maybe Later',
+    hintDismiss: 'Hide for This Year',
     firstSongBadge: 'First Encounter',
     firstSongIntro: 'Your first song request of the year was',
     date: (month: number, day: number) => `${month}/${day}`,
@@ -1742,16 +1748,6 @@ export const pages = {
         `${requests} requests this year, ${played} played, ${votes} votes cast`,
       publicDescSystem: (total: string, played: string, newUsers: string) =>
         `${total} submissions this year, ${played} played, ${newUsers} new users`
-    },
-    entry: {
-      title: 'My year in review',
-      eyebrow: 'ANNUAL REPORT',
-      headline: (year: number) => `${year} Song Request Report`,
-      badge: (year: number) => `${year} in review`,
-      desc: (year: number) => `Your ${year} song request report is ready. See what you played this year.`,
-      open: 'View report',
-      later: 'Maybe later',
-      close: 'Close'
     },
     yearSwitch: {
       label: 'Report year'

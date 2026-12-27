@@ -1504,6 +1504,12 @@ export const pages = {
     goRequest: '去点歌',
     scrollHint: '上滑开启',
     reportTitle: '年度点歌报告',
+    hintLabel: '年度回顾',
+    hintTitle: (year: number) => `${year} 年度点歌报告`,
+    hintDescription: '查看今年的点歌、投票与播出记录，回顾你的音乐足迹。',
+    hintView: '查看报告',
+    hintLater: '稍后再看',
+    hintDismiss: '今年不再提示',
     firstSongBadge: '初次相遇',
     firstSongIntro: '这一年，你点的第一首歌是',
     date: (month: number, day: number) => `${month}月${day}日`,
@@ -1721,16 +1727,6 @@ export const pages = {
         `全年点歌 ${requests} 次，播出 ${played} 首，投出 ${votes} 票`,
       publicDescSystem: (total: string, played: string, newUsers: string) =>
         `全年投稿 ${total} 次，播出 ${played} 首，新增用户 ${newUsers} 位`
-    },
-    entry: {
-      title: '我的年度报告',
-      eyebrow: 'ANNUAL REPORT',
-      headline: (year: number) => `${year} 年度点歌报告`,
-      badge: (year: number) => `${year} 点歌年鉴`,
-      desc: (year: number) => `你的 ${year} 年点歌报告已经生成，去看看这一年点了哪些歌。`,
-      open: '查看报告',
-      later: '以后再说',
-      close: '关闭'
     },
     yearSwitch: {
       label: '报告年份'

@@ -1235,15 +1235,15 @@ DELETE FROM auth_sessions WHERE login_method = 'legacy';
 **前端**
 
 - `app/pages/year-review.vue` 重写为 15 屏翻页容器，只挂载当前屏与相邻屏（15 屏全量渲染会拖死浏览器）；年份切换、滚轮/键盘/触摸翻页、空态与错误态重试。
-- 新增 `app/components/year-review/`：`YrPage`（背景层/内容层/浮层插槽）、`YrCover`、`YrAvatar`（封面尺寸收敛与「直连 → 站内代理 → 占位图」三级降级）、`YrShareDialog` 与 15 个 `YrScreen*`；删除旧 6 个 slide 与无引用的 `ShareCard.vue`。
+- 新增 `app/components/year-review/`：`YrPage`（背景层/内容层/浮层插槽）、`YrCover`、`YrAvatar`（封面尺寸收敛与「直连 → 站内代理 → 占位图」三级降级）、`YrShareDialog`、`YearReviewPrompt`（首页入口横幅与提示弹窗）与 15 个 `YrScreen*`；删除旧 6 个 slide 与无引用的 `ShareCard.vue`。
 - `app/assets/css/year-review.css` 按网易云年度报告版式重写，封面用真实专辑图，列表铺满并出血到屏幕边缘。
 - 入口：首页用户下拉与账号页各加「年度报告」；后台侧边栏新增「数据报告」分组与 `year-review` 菜单项。
-- 首页自动弹窗：`app/utils/year-review-entry.ts` 判定展示窗口（北京时间 12 月弹当年、1 月弹上一年，其余月份不弹），按「用户 + 年份」写 localStorage，关闭即视为已读；`app/components/year-review/YrEntryDialog.vue` 沿用封面屏版式。触发点放在启动遮罩淡出之后，登录态晚于首屏建立时补判定一次；`/year-review` 支持 `?year=` 深链。
+- 首页入口横幅与提示弹窗沿用上游 `YearReviewPrompt.vue` 的实现，组件文件与上游逐字节一致：`aside` 横幅常驻，`Teleport` 弹窗仅在北京时间 12 月自动弹一次；按「用户 + 年份」写 sessionStorage（本次页面）与 localStorage（今年不再提示），弹窗打开时锁页面滚动、焦点移入、Escape 关闭、Tab 循环在弹窗内；被其他 `aria-modal` 弹窗、重要通知或法务确认挡住时自动让位。桌面端宽度由父容器 `.main-content` 的 `max-width: 1440px` 约束，弹窗 `width: min(440px, 100%)`、年份 `clamp(64px, 20vw, 96px)` 已在组件内处理；`/year-review` 支持 `?year=` 深链。
 - 移除 `app/pages/index.vue` 里 228 行无模板对应的年度报告弹窗样式。
 
 **数据库与规范同步**
 
 - 新增两张表：`YearReviewShare`（分享链接）与 `SongTypeCache`（曲风解析结果缓存，`resolveSongTypes` 原先现查现用不落库）；`Vote` 增加 `vote_created_at_idx` 支撑按年聚合。迁移由 `pnpm db:generate:name` 生成。
-- 新增错误码 8 个，三处同步（`SERVER_ERROR_CODES` + zh/en `serverErrors`）；`app/utils/timeUtils.ts` 补 `getBeijingMinute`；双语词典 `pages.yearReview` 223 键、`admin.yearReview` 109 键，两文件结构一致。
+- 新增错误码 8 个，三处同步（`SERVER_ERROR_CODES` + zh/en `serverErrors`）；`app/utils/timeUtils.ts` 补 `getBeijingMinute`；双语词典 `pages.yearReview` 两文件结构一致。
 - 服务端只返回事实（数值、键、原始曲风名），文案全在前端词典，双语可对齐。
-- 新增 `tests/server/year-review.test.ts` 13 项与 `tests/frontend/year-review-entry.test.ts` 9 项；`pnpm test` 全量 1307 项通过，服务端类型检查通过。
+- 新增 `tests/server/year-review.test.ts` 13 项；服务端类型检查通过。

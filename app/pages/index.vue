@@ -166,6 +166,15 @@ Modified by YH-Chen on 2026-10-17
         <AnnouncementBar />
       </ClientOnly>
 
+      <!-- 年度报告入口横幅与提示弹窗 -->
+      <ClientOnly>
+        <YearReviewPrompt
+          :user-id="isClientAuthenticated ? user?.id : null"
+          :ready="!showBootLoading"
+          :blocked="showRules || showConfirmDialog || !!user?.requirePasswordChange"
+        />
+      </ClientOnly>
+
       <!-- 中间主体内容区域 -->
       <div class="content-area">
         <!-- 选项卡区域-->
@@ -824,16 +833,6 @@ Modified by YH-Chen on 2026-10-17
       <SiteFooter />
     </div>
 
-    <!-- 年度报告入口弹窗：12 月与 1 月自动弹一次 -->
-    <YrEntryDialog
-      :open="yearReviewEntryOpen"
-      :year="yearReviewEntryYear"
-      :user-name="user?.name || ''"
-      :avatar="user?.avatar || ''"
-      @go="goYearReview"
-      @dismiss="dismissYearReviewEntry"
-    />
-
     <!-- 规则弹窗 -->
     <Teleport to="body">
       <Transition
@@ -952,8 +951,7 @@ import Icon from '~/components/UI/Icon.vue'
 import AppSpinner from '~/components/UI/Common/AppSpinner.vue'
 import ConfirmDialog from '~/components/UI/ConfirmDialog.vue'
 import AppLoadingScreen from '~/components/UI/AppLoadingScreen.vue'
-import YrEntryDialog from '~/components/year-review/YrEntryDialog.vue'
-
+import YearReviewPrompt from '~/components/year-review/YearReviewPrompt.vue'
 import { useNotifications } from '~/composables/useNotifications'
 import { useSiteConfig } from '~/composables/useSiteConfig'
 import { useToast } from '~/composables/useToast'
@@ -964,13 +962,6 @@ import { applyThemeConfig, useTheme } from '~/composables/useTheme'
 import { useHomeBootstrap } from '~/composables/useHomeBootstrap'
 import { useThemeImage } from '~/composables/useThemeImage'
 import { useScrollMemory } from '~/composables/useScrollMemory'
-import { getBeijingDateString } from '~/utils/timeUtils'
-import {
-  hasSeenEntry,
-  markEntrySeen,
-  pruneEntrySeen,
-  resolveEntryYear
-} from '~/utils/year-review-entry'
 
 // 获取运行时配置
 const config = useRuntimeConfig()
@@ -1012,42 +1003,6 @@ const isClientAuthenticated = computed(() => auth?.isAuthenticated?.value || fal
 const isAdmin = computed(() => auth?.isAdmin?.value || false)
 const canAccessAdmin = computed(() => permissions.canAccessAdmin.value || false)
 const user = computed(() => auth?.user?.value || null)
-
-// 年度报告入口弹窗：12 月弹当年、1 月弹上一年，按「用户 + 年份」只弹一次
-const yearReviewEntryOpen = ref(false)
-const yearReviewEntryYear = ref(0)
-let yearReviewEntryChecked = false
-
-const tryOpenYearReviewEntry = () => {
-  if (yearReviewEntryChecked || !import.meta.client) return
-  if (showBootLoading.value) return
-  const userId = user.value?.id
-  if (!isClientAuthenticated.value || !userId) return
-  yearReviewEntryChecked = true
-
-  const now = getSyncedDate()
-  const beijingDate = getBeijingDateString(now)
-  const currentYear = Number(beijingDate.slice(0, 4))
-  const month = Number(beijingDate.slice(5, 7))
-  const year = resolveEntryYear(month, currentYear)
-  if (year === null) return
-
-  const storage = window.localStorage
-  if (hasSeenEntry(storage, userId, year)) return
-  markEntrySeen(storage, userId, year)
-  pruneEntrySeen(storage, userId, year)
-  yearReviewEntryYear.value = year
-  yearReviewEntryOpen.value = true
-}
-
-const dismissYearReviewEntry = () => {
-  yearReviewEntryOpen.value = false
-}
-
-const goYearReview = () => {
-  yearReviewEntryOpen.value = false
-  router.push(`/year-review?year=${yearReviewEntryYear.value}`)
-}
 
 const roleName = computed(() => {
   const role = user.value?.role
@@ -1827,19 +1782,7 @@ onMounted(async () => {
   // 遮罩淡出后再拉取次要数据，避免拖慢首屏
   checkPasswordChangeRequired(auth.user.value)
   loadSecondaryData()
-
-  // 遮罩收场后再判定年度报告弹窗，避免两个遮罩叠在一起
-  tryOpenYearReviewEntry()
 })
-
-// 登录态在首屏之后才建立、或启动遮罩停留较久时补判定一次
-watch(
-  () => [isClientAuthenticated.value, user.value?.id ?? null, showBootLoading.value],
-  () => {
-    tryOpenYearReviewEntry()
-  },
-  { flush: 'post' }
-)
 
 // 组件卸载时清除定时器
 onUnmounted(() => {
