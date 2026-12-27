@@ -1238,7 +1238,7 @@ DELETE FROM auth_sessions WHERE login_method = 'legacy';
 - 新增 `app/components/year-review/`：`YrPage`（背景层/内容层/浮层插槽）、`YrCover`、`YrAvatar`（封面尺寸收敛与「直连 → 站内代理 → 占位图」三级降级）、`YrShareDialog`、`YearReviewPrompt`（首页入口横幅与提示弹窗）与 15 个 `YrScreen*`；删除旧 6 个 slide 与无引用的 `ShareCard.vue`。
 - `app/assets/css/year-review.css` 按网易云年度报告版式重写，封面用真实专辑图，列表铺满并出血到屏幕边缘。
 - 入口：首页用户下拉与账号页各加「年度报告」；后台侧边栏新增「数据报告」分组与 `year-review` 菜单项。
-- 首页入口横幅与提示弹窗沿用上游 `YearReviewPrompt.vue` 的实现，组件文件与上游逐字节一致：`aside` 横幅常驻，`Teleport` 弹窗仅在北京时间 12 月自动弹一次；按「用户 + 年份」写 sessionStorage（本次页面）与 localStorage（今年不再提示），弹窗打开时锁页面滚动、焦点移入、Escape 关闭、Tab 循环在弹窗内；被其他 `aria-modal` 弹窗、重要通知或法务确认挡住时自动让位。桌面端宽度由父容器 `.main-content` 的 `max-width: 1440px` 约束，弹窗 `width: min(440px, 100%)`、年份 `clamp(64px, 20vw, 96px)` 已在组件内处理；`/year-review` 支持 `?year=` 深链。
+- 首页入口横幅与提示弹窗移植自上游 `YearReviewPrompt.vue` 并做了 Plus 适配：`aside` 横幅常驻（仅 12 月 15 日至次年 1 月 15 日显示），`Teleport` 弹窗在北京时间 12 月弹当年、1 月补弹上一年；按「用户 + 年份」写 sessionStorage（本次页面）与 localStorage（今年不再提示），弹窗打开时锁页面滚动、焦点移入、Escape 关闭、Tab 循环在弹窗内；被其他 `aria-modal` 弹窗、重要通知或法务确认挡住时自动让位。桌面端宽度由父容器 `.main-content` 的 `max-width: 1440px` 约束，弹窗 `width: min(440px, 100%)`、年份 `clamp(64px, 20vw, 96px)` 已在组件内处理；`/year-review` 支持 `?year=` 深链。
 - 移除 `app/pages/index.vue` 里 228 行无模板对应的年度报告弹窗样式。
 
 **数据库与规范同步**

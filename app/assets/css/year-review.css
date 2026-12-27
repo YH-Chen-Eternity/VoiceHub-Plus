@@ -37,7 +37,11 @@
   display: flex;
   flex-direction: column;
   padding: 50px 22px 42px;
-  overflow: hidden;
+  /* 屏内滚动兜底：任何视口下内容超出一屏都可滚动，不被裁切 */
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
   background: var(--bg, var(--bg-primary));
   color: var(--ink, var(--text-primary));
   opacity: 0;
@@ -1676,13 +1680,6 @@
   .yr-pages {
     background: var(--bg-primary);
   }
-}
-
-/* 屏内滚动兜底：任何视口下内容超出一屏都可滚动，不被裁切 */
-.yr-page {
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: none;
 }
 
 .yr-page::-webkit-scrollbar {

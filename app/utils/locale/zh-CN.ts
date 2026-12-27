@@ -6,7 +6,7 @@
  * 后续如需多语言支持，可基于此结构扩展其他语言文件并接入 vue-i18n。
  */
 
-import { yearReviewCardZhCN } from './year-review-card'
+import { yearReviewCardZhCN } from './year-review-card.ts'
 
 export const siteConfig = {
   pageTitle: '站点配置',

@@ -1,7 +1,7 @@
 /* Modified by YH-Chen-Eternity on 2026-10-23 */
 
 // Modified by YH-Chen on 2026-10-17
-import { yearReviewCardEnUS } from './year-review-card'
+import { yearReviewCardEnUS } from './year-review-card.ts'
 
 export const siteConfig = {
   pageTitle: 'Site Configuration',

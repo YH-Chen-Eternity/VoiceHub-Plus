@@ -1673,7 +1673,6 @@ VoiceHub/
 │       ├── schedulePlaylistRefresh.ts # 排期队列按需串行刷新与旧结果丢弃
 │       ├── timeUtils.ts       # 时间工具
 │       ├── year-review.ts     # 年度报告前端工具（封面地址、时间拼装、曲风文案映射）
-│       ├── year-review-entry.ts # 首页入口弹窗触发判定（展示窗口与已读标记）
 │       ├── user-archive.ts    # 账号归档判定与筛选参数解析
 │       ├── webauthn.js        # WebAuthn浏览器兼容工具
 │       ├── print-image-cache.ts # 打印导出图片下载缓存

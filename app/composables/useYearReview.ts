@@ -8,6 +8,8 @@ import { useSiteConfig } from '~/composables/useSiteConfig'
  * 个人报告与系统报告共用一套加载/错误/年份状态，页面只负责渲染。
  */
 export const useYearReview = (endpoint) => {
+  // 服务端渲染时 $fetch 不会带上当前请求的 Cookie，改用 useRequestFetch 透传登录态
+  const requestFetch = useRequestFetch()
   const { yearReview } = useLocale()
   const { localize } = useServerErrors()
   const { siteConfig, initSiteConfig } = useSiteConfig()
@@ -28,7 +30,7 @@ export const useYearReview = (endpoint) => {
   const isEmpty = computed(() => Boolean(data.value?.empty))
 
   const fetchOnce = async (targetYear) => {
-    const response = await $fetch(endpoint, {
+    const response = await requestFetch(endpoint, {
       query: targetYear ? { year: targetYear } : undefined,
       // 报告聚合可能触发曲风现查，放宽超时避免弱网下被判定失败
       timeout: 30000
