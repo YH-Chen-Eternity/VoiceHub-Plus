@@ -15,7 +15,7 @@
 //
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, or, sql } from 'drizzle-orm'
 import { db } from '~/drizzle/db'
 import {
   nameChangeRequests,
@@ -24,7 +24,8 @@ import {
   songs,
   userIdentities,
   users,
-  votes
+  votes,
+  yearReviewShares
 } from '~/drizzle/schema'
 import { getServerDate, getServerTimestamp } from '~~/server/utils/serverTime'
 import { getStore, setStore } from '~~/server/utils/captchaStore'
@@ -69,6 +70,19 @@ async function ensurePlaceholderUserId(): Promise<number> {
     throw new Error('无法创建已注销用户占位账号')
   }
   return created.id
+}
+
+/**
+ * 清掉该账号的年度报告分享记录。
+ * createdBy 是 NOT NULL 且无外键，删账号前必须先删；payload 快照含昵称与头像，注销后链接不得再可访问。
+ */
+async function purgeYearReviewShares(userId: number): Promise<void> {
+  await db
+    .delete(yearReviewShares)
+    .where(or(eq(yearReviewShares.createdBy, userId), eq(yearReviewShares.userId, userId)))
+    .catch((error: any) => {
+      console.error(`[账号清理] #${userId} 清理年度报告分享失败:`, error?.message || error)
+    })
 }
 
 export interface PurgeResult {
@@ -125,6 +139,8 @@ export async function purgeExpiredDeletions(options: { force?: boolean } = {}): 
       await db.delete(notificationSettings).where(eq(notificationSettings.userId, row.id)).catch(() => {})
       await db.delete(nameChangeRequests).where(eq(nameChangeRequests.userId, row.id)).catch(() => {})
       await db.delete(userIdentities).where(eq(userIdentities.userId, row.id)).catch(() => {})
+      // 年度报告分享快照含昵称与头像，注销后链接不得再可访问
+      await purgeYearReviewShares(row.id)
 
       await db.delete(users).where(eq(users.id, row.id))
       purged += 1

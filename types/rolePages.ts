@@ -13,7 +13,7 @@ export const CONFIGURABLE_ROLES = ['ADMIN', 'SONG_ADMIN', 'BROADCASTER', 'REVIEW
 export type ConfigurableRole = (typeof CONFIGURABLE_ROLES)[number]
 
 /** 超管专属、不参与角色权限配置的页面 */
-export const SUPER_ADMIN_ONLY_PAGES = ['database', 'role-permissions'] as const
+export const SUPER_ADMIN_ONLY_PAGES = ['database', 'role-permissions', 'year-review'] as const
 
 /** 全部可配置的后台页面 id（供配置页渲染与保存时白名单校验） */
 export const CONFIGURABLE_PAGE_IDS = [

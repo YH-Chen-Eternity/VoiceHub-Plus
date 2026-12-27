@@ -21,7 +21,13 @@ export default defineNuxtRouteMiddleware(async (to, from) => {
   }
 
   // 公共页面跳过认证
-  if (publicRoutes.includes(to.path) || to.path.startsWith('/legal/') || to.path.startsWith('/api/auth')) {
+  // /s/ 是公开分享页前缀（年度报告分享链接），匿名可看且不参与强制改密门控
+  if (
+    publicRoutes.includes(to.path) ||
+    to.path.startsWith('/legal/') ||
+    to.path.startsWith('/s/') ||
+    to.path.startsWith('/api/auth')
+  ) {
     return
   }
 

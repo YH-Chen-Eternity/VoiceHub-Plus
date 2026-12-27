@@ -687,6 +687,20 @@
       "when": 1796496247785,
       "tag": "20261205184407_telemetry-default-off",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1798287851250,
+      "tag": "20261226122411_year-review-share-and-song-type-cache",
+      "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1798288374285,
+      "tag": "20261226123254_vote-created-at-index",
+      "breakpoints": true
     }
   ]
 }
