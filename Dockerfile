@@ -82,6 +82,14 @@ COPY --from=builder /app/app/drizzle ./app/drizzle
 COPY --from=builder /app/server/utils/serverless-runtime.ts ./server/utils/
 COPY --from=builder /app/scripts ./scripts
 
+# 年度报告分享卡片在服务端用 sharp(SVG) 渲染中文，运行阶段需要 CJK 字体与 fontconfig
+RUN if command -v apk >/dev/null 2>&1; then \
+      apk add --no-cache fontconfig font-noto-cjk; \
+    else \
+      apt-get update && apt-get install -y --no-install-recommends fontconfig fonts-noto-cjk \
+      && rm -rf /var/lib/apt/lists/*; \
+    fi
+
 # .output 内的 esbuild 打包副本是构建平台（amd64）二进制，非 amd64 镜像里目标平台包缺失会导致
 # 运行时生成插件 prelude 失败；运行阶段已按目标架构安装 esbuild，删除副本让其回落到 /app/node_modules
 RUN rm -rf .output/server/node_modules/esbuild .output/server/node_modules/@esbuild

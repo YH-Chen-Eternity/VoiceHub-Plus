@@ -1,7 +1,7 @@
 # VoiceHub 定制源码修改说明
 
 > 首次生成：2026-10-23（对应源码包 `voicehub-plus-final2-20261023.tar.gz`）
-> 最后更新：2026-12-26
+> 最后更新：2026-12-31
 > 上游基线：`YH-Chen-Eternity/VoiceHub-Plus`（v1.6.0.8，2026-12-06 同步）
 
 本文说明「相对上游基线到底改了哪些文件、每处改动的目的、改完后的行为」。
@@ -1247,3 +1247,9 @@ DELETE FROM auth_sessions WHERE login_method = 'legacy';
 - 新增错误码 8 个，三处同步（`SERVER_ERROR_CODES` + zh/en `serverErrors`）；`app/utils/timeUtils.ts` 补 `getBeijingMinute`；双语词典 `pages.yearReview` 两文件结构一致。
 - 服务端只返回事实（数值、键、原始曲风名），文案全在前端词典，双语可对齐。
 - 新增 `tests/server/year-review.test.ts` 13 项；服务端类型检查通过。
+
+### 11.10 年度报告分享卡片服务端渲染缺 CJK 字体（2026-12-31）
+
+- 现象：分享卡片 `/api/year-review/share/:token/card.png` 输出的 PNG 里中文与数字全部变成方块。原因是运行阶段镜像（node:24-alpine）没有安装任何字体，`sharp` 用 SVG 模板渲染 `<text>` 时 `FONT_STACK` 里的 Noto / WenQuanYi / Droid 全部匹配不到，只能落到无字形回退。
+- 修法：`Dockerfile` 运行阶段安装 `fontconfig` 与 `font-noto-cjk`（Alpine 走 `apk add`，Debian 系运行时镜像走 `apt-get install fonts-noto-cjk`）；`server/utils/year-review/card.ts` 的 `FONT_STACK` 增加 `'WenQuanYi Zen Hei'`，与 Alpine `font-wqy-zenhei` 包实际族名一致。
+- 验证：在生产镜像内临时安装字体后同一段 SVG 渲染出「2026 年度点歌报告 / 144 次点歌」等中文与数字，`fc-match "Noto Sans CJK SC"` 命中 NotoSansCJK。

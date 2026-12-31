@@ -227,7 +227,7 @@ const collectCoverUrls = (
 
 // 服务端渲染需要本机 CJK 字体；按常见发行版字体名与项目自带回退字体排列
 const FONT_STACK =
-  "'Noto Sans CJK SC','Noto Sans SC','Source Han Sans SC','WenQuanYi Micro Hei','Droid Sans Fallback',sans-serif"
+  "'Noto Sans CJK SC','Noto Sans SC','Source Han Sans SC','WenQuanYi Zen Hei','WenQuanYi Micro Hei','Droid Sans Fallback',sans-serif"
 
 interface CardRow {
   label: string
