@@ -1257,7 +1257,7 @@ DELETE FROM auth_sessions WHERE login_method = 'legacy';
 
 ### 11.11 同步上游 v1.6.0.9（2027-01-02）
 
-- 手动移植上游 1.6.0.9 除「年度音乐手册页面与分享卡样式重构」外的全部改动：编码路径鉴权绕过修复 GHSA-2579-c5vf-39ff（统一 `getRequestPathname` 读取已解码路径、开放 API 未登记权限默认拒绝、高危处理器 `requireAdminRouteAccess` 复核）、播放意图与播放地址过期自动刷新、PlayerCover 统一封面组件、权限矩阵权限说明与持有者名单、音乐播放地址刷新、投稿计划优先级与准入模式（新增迁移 `20261216164211_request_time_priority_accept_mode`）、补全歌曲时长、站点图片上传与手动 URL 配置、网易云 API 依赖替换为 `@mf-creations/neteasecloudmusicapi`。
+- 手动移植上游 1.6.0.9 除「年度音乐手册页面与分享卡样式重构」外的全部改动：编码路径鉴权绕过修复 GHSA-2579-c5vf-39ff（统一 `getRequestPathname` 读取已解码路径、开放 API 未登记权限默认拒绝、高危处理器 `requireAdminRouteAccess` 复核）、播放意图与播放地址过期自动刷新、PlayerCover 统一封面组件、权限矩阵权限说明与持有者名单、音乐播放地址刷新、投稿计划优先级与准入模式（新增迁移 `20270101120000_request_time_priority_accept_mode`）、补全歌曲时长、站点图片上传与手动 URL 配置、网易云 API 依赖替换为 `@mf-creations/neteasecloudmusicapi`。
 - 年度报告相关（`YearReviewPrompt`、`YearReviewStory`、分享卡重构、封面重试）沿用社区版自研 15 屏实现，不合入上游同功能文件。
 - `package.json` 版本 2027.1.2.0，`css-what` override 8.1.0 并入，`minimatch` 升到 11.0.10。
 - 迁移总数 100 → 101（idx 100 为投稿计划优先级/准入模式；snapshot 链按社区版顺序重建）。

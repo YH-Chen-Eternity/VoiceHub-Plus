@@ -156,7 +156,7 @@ VoiceHub 是一个面向校园的广播站点歌系统（Nuxt 4 全栈应用）�
 
 **投稿计划**
 
-- 投稿计划（原「投稿开放时段」）支持优先级与准入模式：`priority` 整数、`acceptMode` 默认 `ANY`，新增迁移 `20261216164211_request_time_priority_accept_mode`，同步 `requestTimes` schema 与快照。
+- 投稿计划（原「投稿开放时段」）支持优先级与准入模式：`priority` 整数、`acceptMode` 默认 `ANY`，新增迁移 `20270101120000_request_time_priority_accept_mode`，同步 `requestTimes` schema 与快照。
 - 提交时按优先级与准入模式分配计划，响应带回实际分配的 `requestTimeAssignment`，前端据此提示成功或降级分配；投稿失败时刷新表单状态。
 
 **歌曲与播放**
