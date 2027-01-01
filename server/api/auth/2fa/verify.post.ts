@@ -5,7 +5,7 @@ import { db, userIdentities, eq, and, users, systemSettings } from '~/drizzle/db
 import { getRequestHeader } from 'h3'
 import { notifyLoginSuccess } from '~~/server/utils/accountNotifications'
 import { JWTEnhanced } from '~~/server/utils/jwt-enhanced'
-import { createAuthSession } from '~~/server/utils/auth-session'
+import { createAuthSession, revokeReplacedAuthSession } from '~~/server/utils/auth-session'
 import { getClientIP } from '~~/server/utils/ip-utils'
 import { getServerTimestamp } from '~~/server/utils/serverTime'
 import { getBeijingTime } from '~/utils/timeUtils'
@@ -285,6 +285,7 @@ export default defineEventHandler(async (event) => {
   void notifyLoginSuccess(user, clientIp, getRequestHeader(event, 'user-agent') || '')
 
   // 生成Token
+  await revokeReplacedAuthSession(event)
   const { token: authToken } = await createAuthSession(event, user, '2fa')
 
   const isSecure = isSecureRequest(event)

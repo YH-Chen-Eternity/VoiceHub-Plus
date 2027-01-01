@@ -32,9 +32,8 @@ import { verifyAndConsumeCaptcha } from '~~/server/utils/captcha'
 // 用户不存在时执行同等成本的 bcrypt 比较，抹平时序侧信道（2026-10-23 安全加固）
 const DUMMY_BCRYPT_HASH = '$2a$10$vnKaCYoD4PXLMsHYyO5Mguv2Re7QihXvQDJA2Lw2SGo.GhSHrT6.S'
 import { createApiError } from '~~/server/utils/apiError'
-import { createAuthSession } from '~~/server/utils/auth-session'
 import { recordLoginAttempt } from '~~/server/utils/loginAttempt'
-
+import { createAuthSession, revokeReplacedAuthSession } from '~~/server/utils/auth-session'
 import { getServerTimestamp } from '~~/server/utils/serverTime'
 export default defineEventHandler(async (event) => {
   const startTime = getServerTimestamp()
@@ -268,7 +267,7 @@ export default defineEventHandler(async (event) => {
       .where(eq(users.id, user.id))
       .catch((err) => console.error('Error updating user login info:', err))
 
-    // 生成JWT
+    await revokeReplacedAuthSession(event)
     const { token } = await createAuthSession(event, user, 'password')
 
     // 自动判断是否需要secure

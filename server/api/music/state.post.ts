@@ -2,25 +2,32 @@ import { createError, defineEventHandler, readBody } from 'h3'
 import { eq } from 'drizzle-orm'
 import { db } from '~/drizzle/db'
 import { songs } from '~/drizzle/schema'
-import { getClientIP } from '~~/server/utils/ip-utils'
-import { checkDistributedRateLimit } from '~~/server/utils/rateLimiter'
-import { getServerTimestamp } from '~~/server/utils/serverTime'
 import { broadcastMusicState, broadcastSongChange } from './websocket'
 import { recordMusicSongChange, recordMusicStateUpdate } from '~~/server/utils/nowPlayingLive'
 import { isServerlessRuntime } from '~~/server/utils/serverless-runtime'
+import { getServerTimestamp } from '~~/server/utils/serverTime'
+import { checkDistributedRateLimit } from '~~/server/utils/rateLimiter'
+import { getClientIP } from '~~/server/utils/ip-utils'
+import { isSameOriginCookieWriteRequest } from '~~/server/utils/request-utils'
 
-const clampNumber = (value: unknown, min: number, max: number, fallback = 0) => {
-  // Number(null) === 0，必须先排除空值，否则音量会被广播成 0
-  if (value === null || value === undefined || value === '') return fallback
-  const parsed = Number(value)
-  if (!Number.isFinite(parsed)) return fallback
-  return Math.min(Math.max(parsed, min), max)
+const sanitizeText = (value: unknown, maxLength: number): string =>
+  typeof value === 'string' ? value.trim().slice(0, maxLength) : ''
+
+const sanitizeCoverUrl = (value: unknown): string => {
+  const raw = sanitizeText(value, 2048)
+  if (!raw) return ''
+  if (raw.startsWith('/') && !raw.startsWith('//')) return raw
+  try {
+    const parsed = new URL(raw)
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? raw : ''
+  } catch {
+    return ''
+  }
 }
 
-const optionalInt = (value: unknown): number | undefined => {
-  if (value === null || value === undefined || value === '') return undefined
+const sanitizeOptionalInt = (value: unknown): number | undefined => {
   const parsed = Number(value)
-  return Number.isInteger(parsed) ? parsed : undefined
+  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : undefined
 }
 
 export default defineEventHandler(async (event) => {
@@ -28,16 +35,25 @@ export default defineEventHandler(async (event) => {
   if (isServerlessRuntime()) {
     return { success: true, noop: true }
   }
-  try {
-    const limit = await checkDistributedRateLimit(
-      `music_state:${getClientIP(event)}`,
-      1200,
-      60 * 1000
-    )
-    if (!limit.isAllowed) {
-      throw createError({ statusCode: 429, message: '状态上报过于频繁' })
-    }
 
+  const config = useRuntimeConfig(event)
+  const configuredHost = typeof config.public?.host === 'string' ? config.public.host : ''
+  if (!isSameOriginCookieWriteRequest(event, configuredHost)) {
+    throw createError({
+      statusCode: 403,
+      message: '跨站请求被拒绝'
+    })
+  }
+
+  const rate = await checkDistributedRateLimit(`music:state:${getClientIP(event)}`, 60, 60000)
+  if (!rate.isAllowed) {
+    throw createError({
+      statusCode: 429,
+      message: '请求过于频繁，请稍后再试'
+    })
+  }
+
+  try {
     const body = await readBody(event)
 
     // 验证请求数据
@@ -63,15 +79,12 @@ export default defineEventHandler(async (event) => {
         // 音乐状态更新
         if (data && typeof data === 'object') {
           const musicState = {
-            songId:
-              Number.isInteger(Number(data.songId)) && Number(data.songId) > 0
-                ? Number(data.songId)
-                : undefined,
+            songId: sanitizeOptionalInt(data.songId),
             isPlaying: Boolean(data.isPlaying),
-            position: clampNumber(data.position, 0, 86400),
-            duration: clampNumber(data.duration, 0, 86400),
-            volume: clampNumber(data.volume, 0, 1, 1),
-            playlistIndex: optionalInt(data.playlistIndex),
+            position: Math.max(0, Number(data.position) || 0),
+            duration: Math.max(0, Number(data.duration) || 0),
+            volume: Math.min(1, Math.max(0, Number(data.volume) || 1)),
+            playlistIndex: sanitizeOptionalInt(data.playlistIndex),
             timestamp: getServerTimestamp()
           }
 
@@ -121,26 +134,18 @@ export default defineEventHandler(async (event) => {
         }
 
         const reportedDuration = Number(data.duration)
-        // 切歌：先更新内存播放态，再广播
-        recordMusicSongChange({
-          songId: song.id,
-          duration:
-            Number.isFinite(reportedDuration) && reportedDuration > 0
-              ? clampNumber(reportedDuration, 1, 86400)
-              : song.durationSeconds || 0,
-          ...reporterInfo
-        })
+        const duration =
+          Number.isFinite(reportedDuration) && reportedDuration > 0
+            ? Math.min(Math.max(reportedDuration, 1), 86400)
+            : song.durationSeconds || 0
+        recordMusicSongChange({ songId: song.id, duration, ...reporterInfo })
         broadcastSongChange({
           songId: song.id,
           title: song.title,
           artist: song.artist,
           cover: song.cover || '',
-          // 客户端未知时长（0）时回落到数据库时长
-          duration:
-            Number.isFinite(reportedDuration) && reportedDuration > 0
-              ? clampNumber(reportedDuration, 1, 86400)
-              : song.durationSeconds || 0,
-          playlistIndex: optionalInt(data.playlistIndex),
+          duration,
+          playlistIndex: sanitizeOptionalInt(data.playlistIndex),
           timestamp: getServerTimestamp()
         })
 
@@ -154,14 +159,11 @@ export default defineEventHandler(async (event) => {
         // 播放位置更新
         if (data && typeof data === 'object') {
           const positionState = {
-            songId:
-              Number.isInteger(Number(data.songId)) && Number(data.songId) > 0
-                ? Number(data.songId)
-                : undefined,
+            songId: sanitizeOptionalInt(data.songId),
             isPlaying: Boolean(data.isPlaying),
-            position: clampNumber(data.position, 0, 86400),
-            duration: clampNumber(data.duration, 0, 86400),
-            volume: clampNumber(data.volume, 0, 1, 1),
+            position: Math.max(0, Number(data.position) || 0),
+            duration: Math.max(0, Number(data.duration) || 0),
+            volume: Math.min(1, Math.max(0, Number(data.volume) || 1)),
             timestamp: getServerTimestamp()
           }
 

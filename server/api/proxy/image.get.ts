@@ -6,10 +6,10 @@ import https from 'node:https'
 import { publicAddress } from '~~/server/utils/music-source-plugins/network'
 import { getServerTimestamp } from '~~/server/utils/serverTime'
 import { isServerlessRuntime } from '~~/server/utils/serverless-runtime'
-import { detectImageFormat, imageFormatToMimeType } from '~~/server/utils/imageSecurity'
 import { isHostnameAllowed, isPortAllowed, parseAllowedHosts } from '~~/server/utils/imageProxyPolicy'
 import { getClientIP } from '~~/server/utils/ip-utils'
 import { checkDistributedRateLimit } from '~~/server/utils/rateLimiter'
+import { normalizeSafeImageMime, resolveSafeProxyImageContentType, SANDBOX_CSP } from '~~/server/utils/safe-media-response'
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 // 并发上限是进程内计数，多实例之间不共享：Serverless 下压到 4，超载立即 429 而不是各占一个实例直到平台超时
@@ -32,13 +32,12 @@ class ImageFetchTimeoutError extends Error {
   }
 }
 
-// 目标域名白名单：未配置时不限制域名，配置后重定向的每一跳都必须命中
+// 内网/保留地址判定复用插件网络层的 ipaddr.js unicast 实现（同一份 IP 名单）
 const ALLOWED_IMAGE_HOSTS = parseAllowedHosts(process.env.IMAGE_PROXY_ALLOWED_HOSTS)
 
-// 内网/保留地址判定复用插件网络层的 ipaddr.js unicast 实现（同一份 IP 名单）
-const isBlockedAddress = (address: string) => !publicAddress(address)
+const isBlockedAddress = (address) => !publicAddress(address)
 
-const validateUrl = async (url: URL) => {
+const validateUrl = async (url) => {
   if (url.username || url.password) {
     throw createError({ statusCode: 400, message: '图片URL不能包含用户名或密码' })
   }
@@ -70,14 +69,14 @@ const validateUrl = async (url: URL) => {
       if (isBlockedAddress(addr.address)) {
         throw createError({
           statusCode: 403,
-          message: `该域名解析到内网地址(${addr.address})，不允许代理`
+          message: '该域名解析到内网地址，不允许代理'
         })
       }
     }
   }
 }
 
-const getReferer = (hostname: string) => {
+const getReferer = (hostname) => {
   const h = hostname.toLowerCase()
   if (h === 'hdslb.com' || h.endsWith('.hdslb.com')) return 'https://www.bilibili.com/'
   if (
@@ -94,7 +93,7 @@ const getReferer = (hostname: string) => {
 
 // 连接时 DNS 校验：作为 http/https 请求的自定义 lookup，确保实际连接的 IP 与校验的 IP 一致，
 // 彻底关闭 DNS 重绑定（DNS Rebinding）窗口
-const secureLookup = (hostname: string, options: any, callback: (...args: any[]) => void) => {
+const secureLookup = (hostname, options, callback) => {
   dnsLookup(hostname, options, (err, address, family) => {
     if (err) {
       callback(err)
@@ -112,8 +111,8 @@ const secureLookup = (hostname: string, options: any, callback: (...args: any[])
 }
 
 // 发起单次请求（不自动跟随重定向），连接层使用 secureLookup 校验 IP
-const requestOnce = (targetUrl: string, headers: Record<string, string>, timeoutMs: number) => {
-  return new Promise<import('http').IncomingMessage>((resolve, reject) => {
+const requestOnce = (targetUrl, headers, timeoutMs) => {
+  return new Promise((resolve, reject) => {
     const url = new URL(targetUrl)
     const client = url.protocol === 'https:' ? https : http
     const req = client.request(
@@ -129,7 +128,7 @@ const requestOnce = (targetUrl: string, headers: Record<string, string>, timeout
   })
 }
 
-const fetchImage = async (imageUrl: string, deadlineAt: number) => {
+const fetchImage = async (imageUrl, deadlineAt) => {
   let currentUrl = imageUrl
 
   for (let redirect = 0; redirect <= MAX_REDIRECTS; redirect++) {
@@ -137,9 +136,14 @@ const fetchImage = async (imageUrl: string, deadlineAt: number) => {
     if (remainingMs <= 0) {
       throw new ImageFetchTimeoutError()
     }
-    const url = new URL(currentUrl)
+    let url: URL
+    try {
+      url = new URL(currentUrl)
+    } catch {
+      throw createError({ statusCode: 400, message: '图片URL格式无效' })
+    }
     if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-      throw new Error('不支持的协议')
+      throw createError({ statusCode: 400, message: '不支持的协议' })
     }
 
     // 每一跳连接前都先校验（直连 IP / localhost / 域名预解析）
@@ -147,7 +151,7 @@ const fetchImage = async (imageUrl: string, deadlineAt: number) => {
 
     const headers = {
       'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-      Accept: 'image/webp,image/apng,image/*,*/*;q=0.8',
+      Accept: 'image/avif,image/webp,image/apng,image/png,image/jpeg,image/gif,*/*;q=0.1',
       Referer: getReferer(url.hostname) || url.origin
     }
 
@@ -169,10 +173,10 @@ const fetchImage = async (imageUrl: string, deadlineAt: number) => {
       throw new Error(`图片请求失败: HTTP ${status}`)
     }
 
-    const contentType = res.headers['content-type'] || ''
-    if (!contentType.startsWith('image/')) {
+    const upstreamContentType = res.headers['content-type'] || ''
+    if (!normalizeSafeImageMime(upstreamContentType)) {
       res.destroy()
-      throw new Error('响应不是图片类型')
+      throw createError({ statusCode: 415, message: '不支持的图片类型' })
     }
 
     const contentLength = Number(res.headers['content-length'] || 0)
@@ -202,27 +206,33 @@ const fetchImage = async (imageUrl: string, deadlineAt: number) => {
       if (expireTimer) clearTimeout(expireTimer)
     }
     const buffer = Buffer.concat(chunks)
+    const safeContentType = resolveSafeProxyImageContentType(upstreamContentType, buffer)
+    if (!safeContentType) {
+      throw createError({ statusCode: 415, message: '不支持的图片类型' })
+    }
 
-    return { contentType, buffer }
+    return { contentType: safeContentType, buffer }
   }
 
   throw new Error('重定向次数过多')
 }
 
-const retryFetchImage = async (imageUrl: string, deadlineAt: number, maxRetries = 2) => {
+const retryFetchImage = async (imageUrl, deadlineAt, maxRetries = 2) => {
   const hasDeadline = Number.isFinite(deadlineAt)
   let lastError
   for (let i = 0; i <= maxRetries; i++) {
     try {
       return await fetchImage(imageUrl, deadlineAt)
-    } catch (err: any) {
+    } catch (err) {
       lastError = err
-      // 校验层面错误（400/403）重试无意义，直接中断
+      // 4xx 校验或拒绝错误重试无意义，直接中断
       if (
         err &&
         typeof err === 'object' &&
         'statusCode' in err &&
-        (err.statusCode === 400 || err.statusCode === 403)
+        typeof err.statusCode === 'number' &&
+        err.statusCode >= 400 &&
+        err.statusCode < 500
       ) {
         throw err
       }
@@ -249,11 +259,11 @@ const retryFetchImage = async (imageUrl: string, deadlineAt: number, maxRetries 
 }
 
 export default defineEventHandler(async (event) => {
-  const imageUrl = getQuery(event).url
+  const rawUrl = getQuery(event).url
+  const imageUrl = typeof rawUrl === 'string' ? rawUrl.trim() : ''
 
   if (!imageUrl) throw createError({ statusCode: 400, message: '缺少图片URL参数' })
 
-  // 每 IP 限流：进程内并发上限在多实例下不共享，限流兜住跨实例放大
   const rateLimit = await checkDistributedRateLimit(
     `proxy_image:${getClientIP(event)}`,
     12000,
@@ -273,24 +283,17 @@ export default defineEventHandler(async (event) => {
     const deadlineAt = IS_SERVERLESS
       ? getServerTimestamp() + IMAGE_FETCH_DEADLINE_MS
       : PROXY_DEADLINE_UNLIMITED
-    const { buffer } = await retryFetchImage(imageUrl, deadlineAt)
+    const { contentType, buffer } = await retryFetchImage(imageUrl, deadlineAt)
 
-    // 不信任上游声明的 Content-Type：只按魔数放行栅格图，杜绝 image/svg+xml 与 HTML 在本站源执行脚本
-    const format = detectImageFormat(buffer)
-    if (!format) {
-      throw createError({ statusCode: 415, message: '图片内容不合法，已拒绝代理' })
-    }
-
-    setHeader(event, 'Content-Type', imageFormatToMimeType(format))
-    setHeader(event, 'Content-Length', buffer.length)
+    setHeader(event, 'Content-Type', contentType)
+    setHeader(event, 'Content-Security-Policy', SANDBOX_CSP)
     setHeader(event, 'X-Content-Type-Options', 'nosniff')
-    setHeader(event, 'Content-Security-Policy', "default-src 'none'; sandbox")
-    setHeader(event, 'Content-Disposition', `inline; filename="image.${format}"`)
+    setHeader(event, 'Content-Disposition', 'inline; filename="image"')
     setHeader(event, 'Cache-Control', 'public, max-age=3600')
     setHeader(event, 'Access-Control-Allow-Origin', '*')
 
     return new Uint8Array(buffer)
-  } catch (error: any) {
+  } catch (error) {
     if (error && typeof error === 'object' && 'statusCode' in error) {
       console.warn(`图片代理已拒绝 [${error.statusCode}]`, imageUrl, error.message)
       throw error
@@ -300,7 +303,7 @@ export default defineEventHandler(async (event) => {
 
     throw createError({
       statusCode: 500,
-      message: `图片获取失败: ${error?.message || '未知错误'}`
+      message: '图片获取失败'
     })
   } finally {
     activeImageFetches = Math.max(0, activeImageFetches - 1)

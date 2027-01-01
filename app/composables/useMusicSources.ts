@@ -1428,6 +1428,8 @@ export const useMusicSources = () => {
         console.log('网易云音乐平台搜索，优先使用内置接口，失败回退 GD Studio')
       }
 
+      let emptyResult: { source: string; data: any[] } | null = null
+
       // 按选定的顺序尝试每个音源
       for (const source of sourcesToTry) {
         // 在每次尝试前检查请求是否已被取消
@@ -1439,10 +1441,18 @@ export const useMusicSources = () => {
           console.log(`尝试使用音源: ${source.name} (${source.id})`)
           const result = await searchWithSource(source, params, signal)
 
-          // 更新状态
+          updateSourceStatus(source.id, 'online')
+
+          // 空列表继续尝试同平台备用源
+          if (Array.isArray(result) && result.length === 0) {
+            if (!emptyResult) {
+              emptyResult = { source: source.id, data: result }
+            }
+            continue
+          }
+
           currentSource.value = source.id
           lastUsedSource.value = source.id
-          updateSourceStatus(source.id, 'online')
 
           return {
             success: true,
@@ -1459,6 +1469,16 @@ export const useMusicSources = () => {
           if (source !== sourcesToTry[sourcesToTry.length - 1]) {
             console.log(`继续尝试下一个音源...`)
           }
+        }
+      }
+
+      // 同平台音源正常返回空列表时视为无匹配，仅在全部请求失败时才跨平台回退
+      if (emptyResult) {
+        return {
+          success: true,
+          source: emptyResult.source,
+          data: emptyResult.data,
+          error: undefined
         }
       }
 
@@ -1598,12 +1618,18 @@ export const useMusicSources = () => {
           duration: item.duration, //秒
           musicPlatform: 'migu',
           musicId: item.songmid,
+          isVip: item.isVip === true,
+          copyrightId: item.copyrightId || '',
+          ringToneId: item.ringToneId || '',
           sourceInfo: {
             source: 'migu',
             originalId: item.songmid,
             fetchedAt: new Date(),
             quality: item._types,
-            types: item.types
+            types: item.types,
+            isVip: item.isVip === true,
+            copyrightId: item.copyrightId || '',
+            ringToneId: item.ringToneId || ''
           }
         }))
       }
@@ -2043,25 +2069,26 @@ export const useMusicSources = () => {
           } else if (source.id === 'migu') {
             const miguQualityFlag =
               quality === 2 ? 'HQ' : quality === 3 ? 'SQ' : quality === 4 ? 'ZQ24' : 'PQ'
+            const rawItem = options?.musicInfo?.rawItem as any
+            const miguIsVip = rawItem?.isVip === true || rawItem?.sourceInfo?.isVip === true
+            const miguCopyrightId = rawItem?.copyrightId || rawItem?.sourceInfo?.copyrightId || ''
+            const miguRingToneId = rawItem?.ringToneId || rawItem?.sourceInfo?.ringToneId || ''
             try {
-              // 服务器位于海外时咪咕官方接口不可用，交由上层使用星海音源
-              if (isServerInChina.value === null) {
-                await checkServerLocation()
-              }
-              if (isServerInChina.value === false) {
-                throw new Error('服务器位于海外，咪咕播放链接改用第三方音源')
-              }
-              // 服务端以 PQ 取链后按 toneFlag 升级音质路径
+              // 服务端根据服务器位置与 VIP 标识选择 H5 v2.4 或 listenSong 302 接口
               const miguResponse: any = await $fetch('/api/native-api/migu/playurl', {
                 params: {
                   contentId: idParam,
-                  toneFlag: miguQualityFlag
+                  toneFlag: miguQualityFlag,
+                  isVip: miguIsVip ? '1' : '0',
+                  copyrightId: miguCopyrightId,
+                  ringToneId: miguRingToneId
                 },
                 timeout: source.timeout || 10000
               })
 
               if (miguResponse?.success && miguResponse?.url) {
                 url = miguResponse.url
+                actualQuality = miguResponse.quality || undefined
               }
             } catch (miguErr: any) {
               console.warn('[getSongUrl] 咪咕播放链接获取失败:', miguErr)

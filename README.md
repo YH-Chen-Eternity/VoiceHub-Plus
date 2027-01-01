@@ -97,6 +97,7 @@ VoiceHub 是一个面向校园的广播站点歌系统（Nuxt 4 全栈应用）�
 
 | 日期 | 主题 |
 | --- | --- |
+| 2027-01-02 | 同步上游 main（12-24～12-31）：分享链接投稿与解析、评论语音、网易云 Cookie 过滤、图片/媒体安全 MIME、后台备份恢复权限强校验、登录会话替换、Cookie CSRF 与强制改密策略修复、咪咕取链优化 |
 | 2027-01-02 | 同步上游 v1.6.0.9：编码路径鉴权绕过修复（GHSA-2579-c5vf-39ff）、投稿计划优先级、歌曲时长补全、站点图片上传、权限说明；年度报告沿用自研 15 屏版本 |
 | 2026-12-12 | 歌曲列表切换排序不刷新修复；CodeQL 三条告警与三个依赖漏洞清零 |
 | 2026-12-06 | 同步上游 v1.6.0.8：权限集中守卫、通用文件存储、播放控制；补充媒体目录属主要求 |
@@ -144,6 +145,32 @@ VoiceHub 是一个面向校园的广播站点歌系统（Nuxt 4 全栈应用）�
 - `minimatch` 11.0.8 → 11.0.12（`webdav`、`readdir-glob`、`eslint-plugin-import-x` 引入）：升级前后 8 组 pattern 匹配结果逐一一致。
 - `esbuild` 0.18.20 → 0.25.12（`@esbuild-kit/core-utils` 引入，drizzle-kit 链路）：`drizzle-kit generate` 实测通过。
 - 三项均通过 `package.json` 的 `pnpm.overrides` 提升，锁文件只新增 `minimatch@11.0.12` 一个包。
+
+### 2027-01-02 同步上游 main（12-24～12-31）
+
+**分享链接投稿**
+
+- 新增分享链接投稿：`ShareLinkModal.vue`、`server/api/music/resolve-share.post.ts`、`server/utils/share-link.ts`、`server/utils/share-song-resolver.ts`，支持网易云/QQ音乐/B站/咪咕链接解析成歌曲信息（含短链跳转）；AstrBot 端点改为复用同一解析器，删去旧的 `astrbot-share-link.ts`。
+
+**播放与评论**
+
+- 歌词逐字动画优化（`DefaultLyric.vue`）；评论语音播放（`commentVoicePlayer.ts`）、网易云评论支持（`neteaseComments.ts`、`/api/api-enhanced/netease` 新增 `comment/new`、`comment/floor`）。
+- 咪咕播放链接获取重写：`migu-song-meta.ts` + `geo.ts` 按国内/境外分流、非 VIP 走 `listenSong` 302 降级链、VIP 国内走 H5 v2.4，探测统一走安全网络层。
+- 同平台音乐源空结果处理修复。
+
+**安全加固**
+
+- 网易云代理过滤上游 `Set-Cookie`（禁止覆写本站认证/安全 Cookie、剥离 Domain）；`realIP` 仅按社区版策略注入。
+- 图片代理/媒体代理改用 `safe-media-response.ts` 的 MIME 白名单 + 魔数校验 + `SANDBOX_CSP`；新增 `proxy-image-security.test.ts`。
+- 备份恢复权限强校验：`backup-restore-policy.ts`（恢复角色模板的授权上界、上传文件名白名单、`sanitizeUploadedBackupFilename`），高危后台处理器补 `requireAdminRouteAccess`。
+- 登录会话替换：登录/2FA/通行密钥/注册/OAuth 完成时撤销被替换的旧会话（`revokeReplacedAuthSession`）；Cookie 鉴权写请求加同源校验（`isSameOriginCookieWriteRequest`）；强制改密策略读取失败时保留账号级标记。
+- 音乐状态广播接口加同源校验、字段清洗与限流。
+
+**其他**
+
+- 登录页展示已登录状态并消费 `error=SessionExpired`；`@lucide/vue`、`vue`、`unocss`、`sentry`、`nodemailer`、`music-metadata` 等依赖升级，新增 `parse5` override 8.1.1。
+- 社区版保留：`music/state` 仍以数据库元数据广播（不信任客户端标题/封面）、网易云 `realIP` 仍对所有白名单端点透传访客真实 IP、图片代理仍保留域名/端口白名单与每 IP 限流、备份上传沿用社区版脱敏错误消息。
+- `package.json` 版本 2027.1.2.1；README/CUSTOM_CHANGES 同步。
 
 ### 2027-01-02 同步上游 v1.6.0.9
 
@@ -1472,6 +1499,7 @@ VoiceHub/
 │   │   │   ├── RequestForm.vue        # 点歌表单
 │   │   │   ├── RequestTimePickerModal.vue # 投稿计划选择弹窗（优先级/属性/名额与快捷引导）
 │   │   │   ├── ScheduleList.vue       # 排期列表展示
+│   │   │   ├── ShareLinkModal.vue     # 分享链接导入弹窗
 │   │   │   ├── SongList.vue           # 歌曲列表
 │   │   │   └── SubmissionOptionsModal.vue # 投稿选项弹窗
 │   │   ├── UI/                # 通用UI组件
@@ -1665,6 +1693,7 @@ VoiceHub/
 │       ├── audio-upload.ts     # 音频上传扩展名/大小校验
 │       ├── bilibiliSource.ts  # 哔哩哔哩音源
 │       ├── broadcast-session.ts # 播出租约期限与连接监测
+│       ├── commentVoicePlayer.ts # 评论语音播放器
 │       ├── cover-theme.ts    # 封面取色与歌词主题色（AMLL 调色板）
 │       ├── debounce.ts       # 防抖工具
 │       ├── duration-backfill.ts # 补全歌曲时长范围筛选与失败重试口径
@@ -1695,6 +1724,7 @@ VoiceHub/
 │       ├── storageProviders.ts # 存储厂商展示副本
 │       ├── neteaseApi.ts      # 网易云音乐API
 │       ├── neteaseCatalog.ts  # 网易云曲库播放响应的歌曲、音质与试听标记核验
+│       ├── neteaseComments.ts # 网易云评论归一化（语音、主创说标签与楼中楼）
 │       ├── qqCookie.ts        # QQ音乐登录Cookie存取与续期广播
 │       ├── qqUserLibrary.ts   # QQ音乐用户资料库
 │       ├── oauth-register.ts  # OAuth注册工具
@@ -1968,6 +1998,7 @@ VoiceHub/
 │   │   │   ├── bind.post.ts         # 绑定MeoW账号
 │   │   │   └── unbind.post.ts       # 解绑MeoW账号
 │   │   ├── music/          # 音乐相关API
+│   │   │   ├── resolve-share.post.ts # 分享链接解析导入歌曲
 │   │   │   ├── resolve-url.post.ts # 音乐播放链接统一解析
 │   │   │   ├── state.post.ts        # 音乐状态管理
 │   │   │   └── websocket.ts         # 音乐WebSocket连接
@@ -2184,15 +2215,16 @@ VoiceHub/
 │   │   ├── astrbot-group.ts # 群广播目标与群事件配置规范化
 │   │   ├── astrbot-payload.ts # 推送请求体预算与分块
 │   │   ├── astrbot-pull.ts # pull 模式判定、取件序列化与回执校验
-│   │   ├── astrbot-share-link.ts # 点歌分享链接识别与 ID 提取
+│   │   ├── share-link.ts # 分享链接识别、ID 提取与短链跳转
+│   │   ├── share-song-resolver.ts # 分享链接按平台取歌曲详情并归一化
 │   │   ├── astrbot-song-search.ts # 机器人点歌统一音源搜索与候选归一化
 │   │   ├── astrbot-song-sources.ts # 机器人点歌各音源原始搜索取数
 │   │   ├── astrbot-weekly-config.ts # 本周歌单显示配置与排版归一化
 │   │   ├── astrbot-error-telemetry.ts # 群聊异常通知的脱敏与限长
 │   │   ├── astrbot-backup.ts # 四平台绑定备份恢复
-│   │   ├── auth.ts         # 认证工具函数
 │   │   ├── auth-route-policy.ts # 强制改密期间的接口访问策略
 │   │   ├── backup-filename.ts # 备份文件名白名单与路径遍历校验
+│   │   ├── backup-restore-policy.ts # 备份恢复提权防护与上传文件名规范化
 │   │   ├── backup-test-credentials.ts # 备份测试凭证生成与校验
 │   │   ├── bilibiliWbi.ts  # Bilibili WBI签名工具
 │   │   ├── broadcast-command.ts # 播出命令鉴权与审计封装
@@ -2238,6 +2270,7 @@ VoiceHub/
 │   │   │   ├── store.ts     # 配置读写、名称解析、产物落盘与刷新
 │   │   │   ├── tickets.ts   # 加密凭证签发与校验
 │   │   │   └── types.ts     # 插件类型定义
+│   │   ├── migu-song-meta.ts # 咪咕歌曲 VIP 元数据查询、缓存与播放链接路径转换
 │   │   ├── native_common.ts # 原生API通用工具
 │   │   ├── music-resolve-rate-limit.ts # 匿名播放取链共享限流
 │   │   ├── native_tx.ts    # 腾讯音乐原生API
@@ -2270,6 +2303,7 @@ VoiceHub/
 │   │   ├── songDurationFetcher.ts # 外部平台歌曲时长获取工具
 │   │   ├── restoreScheduleSongPool.ts # 排期备选池恢复工具
 │   │   ├── s3Client.ts     # S3 兼容存储客户端（AWS Signature V4）
+│   │   ├── safe-media-response.ts # 代理图片/媒体安全 MIME 白名单、魔数校验与 CSP 常量
 │   │   ├── schedule-date-query.ts # 排期日期查询校验与 UTC 边界
 │   │   ├── schedulePlacementConstraint.ts # 排期落位硬约束（期望时段）
 │   │   ├── scheduleReplayBinding.ts # 排期重播绑定工具

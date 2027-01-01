@@ -198,6 +198,8 @@ const allowedEndpoints = new Map<string, Set<string>>([
   ['audio/match', new Set(['POST'])],
   // 评论
   ['comment/music', new Set(['GET'])],
+  ['comment/new', new Set(['GET'])],
+  ['comment/floor', new Set(['GET'])],
   ['comment/like', new Set(['GET'])],
   // 扫码登录
   ['login/qr/key', new Set(['GET'])],
@@ -262,6 +264,44 @@ const normalizeParams = (input: Record<string, any>) => {
   return output
 }
 
+const RESERVED_COOKIE_NAMES = new Set([
+  'auth-token',
+  'binding-token',
+  'pre-auth-token',
+  'webauthn_challenge'
+])
+
+// 阻止上游网易云响应覆写本站认证/安全 Cookie 或注入跨子域 Domain。
+const sanitizeUpstreamCookies = (rawCookies: unknown[]): string[] => {
+  const sanitized: string[] = []
+  for (const item of rawCookies) {
+    if (typeof item !== 'string') continue
+    if (/[\r\n\0]/.test(item)) continue
+    const parts = item.split(';')
+    const pair = (parts[0] || '').trim()
+    const eqIndex = pair.indexOf('=')
+    if (eqIndex <= 0) continue
+    const name = pair.slice(0, eqIndex).trim().toLowerCase()
+    if (
+      !name ||
+      RESERVED_COOKIE_NAMES.has(name) ||
+      name.startsWith('oauth_csrf') ||
+      name.startsWith('oauth_full_state') ||
+      name.startsWith('oauth_compact_state') ||
+      name.startsWith('__host-') ||
+      name.startsWith('__secure-')
+    ) {
+      continue
+    }
+    const filteredAttrs = parts
+      .slice(1)
+      .map((attr) => attr.trim())
+      .filter((attr) => attr.length > 0 && !/^domain\s*=/i.test(attr))
+    sanitized.push(filteredAttrs.length > 0 ? `${pair}; ${filteredAttrs.join('; ')}` : pair)
+  }
+  return sanitized
+}
+
 export default defineEventHandler(async (event) => {
   const rawPath = getRouterParam(event, 'path')
   const endpointPath = Array.isArray(rawPath) ? rawPath.join('/') : rawPath
@@ -311,7 +351,10 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  const params = { ...queryParams, ...bodyParams }
+  // 全部白名单端点一律丢弃客户端传入的 realIP，避免成为任意 IP 伪造入口
+  const params: Record<string, any> = Object.fromEntries(
+    Object.entries({ ...queryParams, ...bodyParams }).filter(([key]) => key.toLowerCase() !== 'realip')
+  )
 
   // 所有接口都透传访客真实 IP，网易云按请求来源 IP 判定地区；
   // 拿不到访客公网地址时不注入、也不回退，让上游按服务器真实出口请求
@@ -335,7 +378,10 @@ export default defineEventHandler(async (event) => {
       if (replayed) return replayed
     }
     if (Array.isArray(result?.cookie) && result.cookie.length > 0) {
-      setHeader(event, 'set-cookie', result.cookie)
+      const safeCookies = sanitizeUpstreamCookies(result.cookie)
+      if (safeCookies.length > 0) {
+        setHeader(event, 'set-cookie', safeCookies)
+      }
     }
     if (typeof result?.status === 'number') {
       setResponseStatus(event, result.status)

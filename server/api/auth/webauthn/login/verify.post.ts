@@ -7,9 +7,10 @@ import { notifyLoginSuccess } from '~~/server/utils/accountNotifications'
 import { getWebAuthnChallenge, clearWebAuthnChallenge } from '~~/server/utils/webauthn-token'
 import { getWebAuthnConfig } from '~~/server/utils/webauthn-config'
 import { db, eq, and, userIdentities, users } from '~/drizzle/db'
-import { createAuthSession } from '~~/server/utils/auth-session'
 import { getBeijingTime } from '~/utils/timeUtils'
 import { getClientIP } from '~~/server/utils/ip-utils'
+import { defineEventHandler, setCookie } from 'h3'
+import { createAuthSession, revokeReplacedAuthSession } from '~~/server/utils/auth-session'
 import { createApiError } from '~~/server/utils/apiError'
 import { SERVER_ERROR_CODES } from '~~/server/config/constants'
 import { checkDistributedRateLimit } from '~~/server/utils/rateLimiter'
@@ -150,6 +151,7 @@ export default defineEventHandler(async (event) => {
       })
 
       // 签发登录 Token
+      await revokeReplacedAuthSession(event)
       const { token } = await createAuthSession(event, identity.user, 'webauthn')
       setCookie(event, 'auth-token', token, {
         httpOnly: true,

@@ -1261,3 +1261,11 @@ DELETE FROM auth_sessions WHERE login_method = 'legacy';
 - 年度报告相关（`YearReviewPrompt`、`YearReviewStory`、分享卡重构、封面重试）沿用社区版自研 15 屏实现，不合入上游同功能文件。
 - `package.json` 版本 2027.1.2.0，`css-what` override 8.1.0 并入，`minimatch` 升到 11.0.10。
 - 迁移总数 100 → 101（idx 100 为投稿计划优先级/准入模式；snapshot 链按社区版顺序重建）。
+
+### 11.12 同步上游 main 12-24～12-31 提交（2027-01-02）
+
+- 手动三方合并上游 main 相对 1.6.0.9 的 17 个提交（ecab573 至 a55988c 之后全部）：分享链接投稿（5977754）、评论语音与主创说（cd92a23）、逐字歌词（f4402b8）、咪咕取链重写（fcb8d21）、登录已登录状态与会话替换（a718ab6）、Cookie 写请求 CSRF 与强制改密策略修复（f743156）、音乐状态安全校验（ff77134）、备份恢复权限强校验（7b71ff3）、网易云 Cookie 过滤与真实 IP（458f0c4）、图片/媒体安全 MIME 与 CSP（965ef79）、依赖更新（dcec31b/ca0fb16/18873e6）。
+- 冲突处理：`music/state.post.ts` 沿用社区版「元数据以数据库为准」的切歌广播并叠加同源校验/限流；`netease [...path].ts` 取上游 Cookie 过滤 + 社区版全端点真实 IP 策略；`proxy/image.get.ts` 取上游安全 MIME/CSP + 社区版域名/端口白名单与每 IP 限流；`auth.ts` 取上游 CSRF/强制改密修复 + 社区版 pending_deletion/merged 状态；`migu/playurl.get.ts` 取上游新取链逻辑 + 社区版咪咕域名白名单探测；`export/upload/cleanup` 三个后台处理器取上游 `requireAdminRouteAccess` 与文件名白名单。
+- 社区版登录/2FA/通行密钥保留原有风控、登录提醒与登录尝试记录，同时接入上游 `revokeReplacedAuthSession`。
+- 删除上游已废弃的 `server/utils/auth.ts`、`server/utils/astrbot-share-link.ts`；测试夹具补齐社区版模块（accountNotifications、loginAttempt、rolePages 等）。
+- 版本 2027.1.2.1，迁移无变化（101），`pnpm test` 1506 项全过，服务端类型检查通过，`drizzle-kit check` 通过。
