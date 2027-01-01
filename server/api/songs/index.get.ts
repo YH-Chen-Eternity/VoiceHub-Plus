@@ -814,7 +814,6 @@ export default defineEventHandler(async (event) => {
         submissionNotePublic: canViewSubmissionNote ? row.submissionNotePublic === true : false,
         submissionAnonymous: row.submissionAnonymous === true,
         submissionNotePublicStatus: canViewSubmissionNote ? (row.submissionNotePublicStatus || null) : null,
-        submissionAnonymous: row.submissionAnonymous === true,
         replayRequestId: row.replayRequestId ? Number(row.replayRequestId) : null,
         preferredPlayTimeId: row.preferredPlayTimeId ? Number(row.preferredPlayTimeId) : null,
         preferredPlayDate: row.preferredPlayDate || null,

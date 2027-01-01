@@ -1,7 +1,7 @@
 # VoiceHub 定制源码修改说明
 
 > 首次生成：2026-10-23（对应源码包 `voicehub-plus-final2-20261023.tar.gz`）
-> 最后更新：2026-12-31
+> 最后更新：2027-01-02
 > 上游基线：`YH-Chen-Eternity/VoiceHub-Plus`（v1.6.0.8，2026-12-06 同步）
 
 本文说明「相对上游基线到底改了哪些文件、每处改动的目的、改完后的行为」。
@@ -1253,3 +1253,11 @@ DELETE FROM auth_sessions WHERE login_method = 'legacy';
 - 现象：分享卡片 `/api/year-review/share/:token/card.png` 输出的 PNG 里中文与数字全部变成方块。原因是运行阶段镜像（node:24-alpine）没有安装任何字体，`sharp` 用 SVG 模板渲染 `<text>` 时 `FONT_STACK` 里的 Noto / WenQuanYi / Droid 全部匹配不到，只能落到无字形回退。
 - 修法：`Dockerfile` 运行阶段安装 `fontconfig` 与 `font-noto-cjk`（Alpine 走 `apk add`，Debian 系运行时镜像走 `apt-get install fonts-noto-cjk`）；`server/utils/year-review/card.ts` 的 `FONT_STACK` 增加 `'WenQuanYi Zen Hei'`，与 Alpine `font-wqy-zenhei` 包实际族名一致。
 - 验证：在生产镜像内临时安装字体后同一段 SVG 渲染出「2026 年度点歌报告 / 144 次点歌」等中文与数字，`fc-match "Noto Sans CJK SC"` 命中 NotoSansCJK。
+
+
+### 11.11 同步上游 v1.6.0.9（2027-01-02）
+
+- 手动移植上游 1.6.0.9 除「年度音乐手册页面与分享卡样式重构」外的全部改动：编码路径鉴权绕过修复 GHSA-2579-c5vf-39ff（统一 `getRequestPathname` 读取已解码路径、开放 API 未登记权限默认拒绝、高危处理器 `requireAdminRouteAccess` 复核）、播放意图与播放地址过期自动刷新、PlayerCover 统一封面组件、权限矩阵权限说明与持有者名单、音乐播放地址刷新、投稿计划优先级与准入模式（新增迁移 `20261216164211_request_time_priority_accept_mode`）、补全歌曲时长、站点图片上传与手动 URL 配置、网易云 API 依赖替换为 `@mf-creations/neteasecloudmusicapi`。
+- 年度报告相关（`YearReviewPrompt`、`YearReviewStory`、分享卡重构、封面重试）沿用社区版自研 15 屏实现，不合入上游同功能文件。
+- `package.json` 版本 2027.1.2.0，`css-what` override 8.1.0 并入，`minimatch` 升到 11.0.10。
+- 迁移总数 100 → 101（idx 100 为投稿计划优先级/准入模式；snapshot 链按社区版顺序重建）。

@@ -4,11 +4,11 @@ import { databaseManager } from '~~/server/utils/database-manager'
 import { getInstanceId } from '~~/server/utils/instance-id'
 import { isTelemetryEnabled } from '~~/server/utils/telemetry'
 import { hasAdminPermission } from '~~/app/utils/admin-permissions'
+import { requireAdminRouteAccess } from '~~/server/utils/admin-route-access'
 
-// 系统状态分级：完整载荷（实例 ID、连接池与进程内存）仅 system-settings:read 持有者可见；
-// 其余账号只需要数据库连通性用于概览页状态提示。
-// 访问控制由 server/utils/admin-permission-routes.ts 的遗留接口守卫（system:read）统一负责。
+// 访问控制由守卫表统一判定（system:read）；受限载荷只返回连通性。
 export default defineEventHandler(async (event) => {
+  requireAdminRouteAccess(event)
   const user = event.context.user
 
   // 获取数据库连接状态
@@ -16,7 +16,6 @@ export default defineEventHandler(async (event) => {
   try {
     dbStatus = await databaseManager.getConnectionStatus()
   } catch (error) {
-    // 细节只进服务端日志，响应不暴露内部错误
     console.error('[System Status] 获取数据库状态失败:', error)
     return {
       status: 'error',
@@ -38,7 +37,6 @@ export default defineEventHandler(async (event) => {
       }
     }
   }
-
   try {
     const instanceId = await getInstanceId()
     const telemetryEnabled = await isTelemetryEnabled()

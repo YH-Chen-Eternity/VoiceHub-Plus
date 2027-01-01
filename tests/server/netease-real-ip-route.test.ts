@@ -21,7 +21,7 @@ process.env.TRUSTED_CLIENT_IP_HEADERS = 'x-real-ip'
 
 const modules: Record<string, string> = {
   h3: 'export const getHeaders = (event) => event?.node?.req?.headers || {}',
-  '@neteasecloudmusicapienhanced/api': `
+  '@mf-creations/neteasecloudmusicapi': `
     const calls = globalThis.__ncmCalls
     export const login_qr_key = params => { calls.push({ endpoint: 'login/qr/key', params }); return { body: { code: 200 } } }
     export const login_qr_create = params => { calls.push({ endpoint: 'login/qr/create', params }); return { body: { code: 200 } } }
@@ -30,7 +30,7 @@ const modules: Record<string, string> = {
     export const song_url_v1 = params => { calls.push({ endpoint: 'song/url/v1', params }); return { body: { code: 200 } } }
     export default { login_qr_key, login_qr_create, login_qr_check, login_status, song_url_v1 }
   `,
-  '@neteasecloudmusicapienhanced/api/generateConfig.js': `export default async () => {}`
+  '@mf-creations/neteasecloudmusicapi/generateConfig.js': `export default async () => {}`
 }
 
 Object.assign(globalThis as any, { __ncmCalls: [] })
@@ -81,7 +81,7 @@ const compiled = await build({
   plugins: [{
     name: 'resolve-fixture',
     setup(b) {
-      b.onResolve({ filter: /^(h3|@neteasecloudmusicapienhanced\/)/ }, (args) => ({
+      b.onResolve({ filter: /^(h3|@mf-creations\/)/ }, (args) => ({
         path: args.path,
         namespace: 'fixture'
       }))

@@ -28,6 +28,7 @@ import { recordAdminAudit } from '~~/server/utils/admin-audit'
 import { quarantineStorageForRestore, storageClearOrder } from '~~/server/utils/storage/file-backup'
 import { lockStorage } from '~~/server/utils/storage/file-store'
 import { rethrowSanitizedError } from '~~/server/utils/apiError'
+import { requireAdminRouteAccess } from '~~/server/utils/admin-route-access'
 
 function getFirstRow<T>(result: any): T | undefined {
   return result?.rows?.[0] ?? result?.[0]
@@ -115,8 +116,8 @@ async function resetAutoIncrementSequences() {
 }
 
 export default defineEventHandler(async (event) => {
+  const user = requireAdminRouteAccess(event)
   try {
-    const user = event.context.user
 
     const resetResults = {
       success: true,
@@ -256,7 +257,7 @@ export default defineEventHandler(async (event) => {
         resetResults.details.recordsDeleted += deletedSemesters.length
         resetResults.details.tablesCleared++
 
-        // 17. 请求时段
+        // 17. 投稿计划
         const deletedRequestTimes = await tx.delete(requestTimes).returning({ id: requestTimes.id })
         resetResults.details.recordsDeleted += deletedRequestTimes.length
         resetResults.details.tablesCleared++

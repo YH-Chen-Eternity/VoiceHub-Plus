@@ -48,6 +48,7 @@ export const useSongs = (options: { pageSize?: number; compact?: boolean } = {})
   const publicSongs = ref<Song[]>([])
   const loading = ref(false)
   const error = ref('')
+  const lastErrorCode = ref('')
   const notification = ref({ show: false, message: '', type: '' })
   const playTimes = ref<PlayTime[]>([])
   const playTimeEnabled = ref(false)
@@ -369,7 +370,9 @@ export const useSongs = (options: { pageSize?: number; compact?: boolean } = {})
     submissionNotePublic?: boolean
     submissionAnonymous?: boolean
     cardCode?: string | null
+    requestTimeId?: number | null
   }) => {
+    lastErrorCode.value = ''
     if (!isAuthenticated.value) {
       showNotification(actionLocale.value.loginRequest, 'error')
       return null
@@ -393,6 +396,7 @@ export const useSongs = (options: { pageSize?: number; compact?: boolean } = {})
 
       return data
     } catch (err: any) {
+      lastErrorCode.value = extractErrorCode(err) || ''
       const errorMsg = localizeServerError(err) || '点歌失败'
       // 如果是重复投稿错误，只显示通知而不设置全局错误
       if (errorMsg.includes('已经在列表中') || errorMsg.includes('不能重复投稿')) {
@@ -907,6 +911,7 @@ export const useSongs = (options: { pageSize?: number; compact?: boolean } = {})
     songSemesters,
     loading,
     error,
+    lastErrorCode,
     notification,
     playTimes,
     playTimeEnabled,

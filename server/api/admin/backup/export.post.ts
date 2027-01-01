@@ -3,6 +3,7 @@ import { db } from '~/drizzle/db'
 import { isServerlessRuntime } from '~~/server/utils/serverless-runtime'
 import { pluginBackupTables } from '~~/server/utils/music-source-plugins/backup'
 import { storageBackupTables } from '~~/server/utils/storage/file-backup'
+import { rethrowSanitizedError } from '~~/server/utils/apiError'
 import {
   adminAuditLogs,
   apiKeys,
@@ -36,9 +37,7 @@ import { inArray } from 'drizzle-orm'
 import { recordAdminAudit } from '~~/server/utils/admin-audit'
 import { promises as fs } from 'fs'
 import path from 'path'
-
 import { getServerDate } from '~~/server/utils/serverTime'
-import { rethrowSanitizedError } from '~~/server/utils/apiError'
 export default defineEventHandler(async (event) => {
   try {
     const user = event.context.user
@@ -449,7 +448,7 @@ export default defineEventHandler(async (event) => {
       },
       requestTimes: {
         query: () => db.select().from(requestTimes),
-        description: '请求时段'
+        description: '投稿计划'
       }
     }
 

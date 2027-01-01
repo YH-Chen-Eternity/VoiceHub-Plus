@@ -43,6 +43,7 @@ if (tsc.error || tsc.signal) {
 
 const output = `${tsc.stdout ?? ''}${tsc.stderr ?? ''}`
 const counts = new Map()
+const syntaxErrors = []
 let total = 0
 
 for (const line of output.split('\n')) {
@@ -50,9 +51,16 @@ for (const line of output.split('\n')) {
   if (!matched) continue
   total++
   const [, file, code] = matched
+  if (Number(code) >= 1000 && Number(code) < 2000) syntaxErrors.push(line.trim())
   if (!GATED_CODES.has(code)) continue
   const key = `${file}|TS${code}`
   counts.set(key, (counts.get(key) ?? 0) + 1)
+}
+
+if (syntaxErrors.length) {
+  console.error('❌ 服务端类型检查发现语法错误：')
+  for (const error of syntaxErrors) console.error(`  ${error}`)
+  process.exit(1)
 }
 
 // 退出码随 tsc 版本/配置含义不一（本项目当前有诊断为 2），一律以能否解析出错误为准；

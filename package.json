@@ -1,6 +1,6 @@
 {
   "name": "voicehub-plus",
-  "version": "2026.12.6.0",
+  "version": "2027.1.2.0",
   "description": "校园广播站点歌管理系统 - 基于数据库存储的现代化点歌、排期和播放管理平台",
   "private": true,
   "packageManager": "pnpm@10.29.3",
@@ -44,7 +44,7 @@
     "@breezystack/lamejs": "^1.2.7",
     "@jitl/quickjs-singlefile-browser-release-sync": "0.32.0",
     "@lucide/vue": "^1.87.0",
-    "@neteasecloudmusicapienhanced/api": "^4.41.1",
+    "@mf-creations/neteasecloudmusicapi": "4.42.1",
     "@netlify/functions": "^2.8.2",
     "@nuxt/kit": "4.7.1",
     "@pixi/app": "^7.4.3",
@@ -140,6 +140,7 @@
       "minimatch@>=7.0.0 <11.0.1": "11.0.12",
       "minimatch@>=11.0.6 <11.0.10": "11.0.12",
       "esbuild@~0.18.20": "0.25.12",
+      "css-what@>=3.0.0 <8.1.0": "8.1.0",
       "tar@>=7.5.22 <8.0.0": "8.1.0"
     }
   }

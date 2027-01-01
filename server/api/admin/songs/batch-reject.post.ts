@@ -108,8 +108,8 @@ export default defineEventHandler(async (event) => {
               accepted: sql`GREATEST(0, accepted - ${count})`
             })
             .where(eq(requestTimes.id, hitRequestId))
-        } catch (error: any) {
-          console.error(`减少投稿时段 ${hitRequestId} 接纳数量失败: ${error.message}`)
+        } catch (error) {
+          console.error(`减少投稿计划 ${hitRequestId} 接纳数量失败: ${error.message}`)
         }
       }
 

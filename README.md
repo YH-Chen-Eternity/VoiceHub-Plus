@@ -97,6 +97,7 @@ VoiceHub 是一个面向校园的广播站点歌系统（Nuxt 4 全栈应用）�
 
 | 日期 | 主题 |
 | --- | --- |
+| 2027-01-02 | 同步上游 v1.6.0.9：编码路径鉴权绕过修复（GHSA-2579-c5vf-39ff）、投稿计划优先级、歌曲时长补全、站点图片上传、权限说明；年度报告沿用自研 15 屏版本 |
 | 2026-12-12 | 歌曲列表切换排序不刷新修复；CodeQL 三条告警与三个依赖漏洞清零 |
 | 2026-12-06 | 同步上游 v1.6.0.8：权限集中守卫、通用文件存储、播放控制；补充媒体目录属主要求 |
 | 2026-11-29 | WAF 大 body fail-open 加固、备份 GFS 分层 |
@@ -143,6 +144,35 @@ VoiceHub 是一个面向校园的广播站点歌系统（Nuxt 4 全栈应用）�
 - `minimatch` 11.0.8 → 11.0.12（`webdav`、`readdir-glob`、`eslint-plugin-import-x` 引入）：升级前后 8 组 pattern 匹配结果逐一一致。
 - `esbuild` 0.18.20 → 0.25.12（`@esbuild-kit/core-utils` 引入，drizzle-kit 链路）：`drizzle-kit generate` 实测通过。
 - 三项均通过 `package.json` 的 `pnpm.overrides` 提升，锁文件只新增 `minimatch@11.0.12` 一个包。
+
+### 2027-01-02 同步上游 v1.6.0.9
+
+**编码路径鉴权绕过修复（GHSA-2579-c5vf-39ff）**
+
+- 鉴权与权限中间件统一用 `getRequestPathname(event)` 读取已解码路径（与 h3 路由使用的路径一致）：`server/middleware/auth.ts`、`api-auth.ts`、`api-cors.ts`、`01.security-headers.ts` 与 `server/utils/permission-admin.ts`。
+- 开放 API 未登记权限映射一律拒绝；`/api/open/backup/*` 端点校验 `event.context.apiKey`。
+- 备份下载/清空/列表、数据库重置、用户列表、系统重连/状态等高危处理器新增 `requireAdminRouteAccess(event)` 自行复核守卫表。
+- 新增 `tests/server/request-path-auth.test.ts` 覆盖编码路径、点段、真实 HTTP 与处理器纵深防御。
+
+**投稿计划**
+
+- 投稿计划（原「投稿开放时段」）支持优先级与准入模式：`priority` 整数、`acceptMode` 默认 `ANY`，新增迁移 `20261216164211_request_time_priority_accept_mode`，同步 `requestTimes` schema 与快照。
+- 提交时按优先级与准入模式分配计划，响应带回实际分配的 `requestTimeAssignment`，前端据此提示成功或降级分配；投稿失败时刷新表单状态。
+
+**歌曲与播放**
+
+- 补齐歌曲时长：管理端新增「补全歌曲时长」弹窗与 `/api/admin/songs/duration`。
+- 播放意图管理与换源暂停、播放地址过期自动刷新；`PlayerCover` 统一封面展示（直连 → 占位）。
+- 网易云 API 依赖由 `@neteasecloudmusicapienhanced/api` 替换为 `@mf-creations/neteasecloudmusicapi` 4.42.1。
+
+**权限矩阵与站点图片**
+
+- 权限矩阵增加权限说明（`codeDescriptions`）与持有者名单浮窗。
+- 站点配置支持站点图片上传与手动 URL 配置（`/api/admin/storage/site-image/uploads/*`），新增字段进 `StorageFile` 清理策略。
+
+**年度报告**
+
+- 沿用社区版自研 15 屏年度报告与分享链路，不合入上游年度音乐手册与分享卡样式重构。
 
 ### 2026-12-06 同步上游 v1.6.0.8
 
@@ -468,7 +498,7 @@ VoiceHub 是一个面向校园的广播站点歌系统（Nuxt 4 全栈应用）�
 
 ### 已同步的上游版本
 
-**当前同步基线：上游 v1.6.0.8（2026-12-06）**
+**当前同步基线：上游 v1.6.0.9（2027-01-02）**
 
 v1.6.0.5（2026-10-17）带入的上游改动：
 
@@ -483,6 +513,8 @@ v1.6.0.5（2026-10-17）带入的上游改动：
 > 改为 `ADD COLUMN IF NOT EXISTS`，避免与社区版同功能迁移重复建列导致启动失败。
 
 v1.6.0.8（2026-12-06）带入的上游改动见上方「2026-12-06 同步上游 v1.6.0.8」：权限集中守卫、通用文件存储、播放控制与遥测开关。
+
+v1.6.0.9（2027-01-02）带入的改动见上方「2027-01-02 同步上游 v1.6.0.9」：编码路径鉴权绕过修复、投稿计划优先级与准入模式、歌曲时长补全、站点图片上传、权限说明与持有者名单、网易云 API 依赖替换；年度报告保留社区版 15 屏实现，不合入上游年度音乐手册与分享卡重构。
 
 > 上游 1.6.0.6 经评估未合入。该版本改动集中在权限重构、日志审计、二次验证与点歌券派发等重复功能，且依赖新增迁移；按「重复功能保留社区版实现」原则关闭同步 PR。
 
@@ -503,7 +535,7 @@ v1.6.0.8（2026-12-06）带入的上游改动见上方「2026-12-06 同步上游
 | compose 凭据 | compose 变体必须显式提供 `JWT_SECRET` 与 `DB_PASSWORD`，缺失会拒绝启动；密码请使用 URL 安全字符 |
 | 媒体/审核令牌（可选） | `MEDIA_TOKEN_SECRET`（默认复用 `JWT_SECRET`）；独立审核服务使用 `MODERATION_SERVICE_TOKEN` / `COMMUNITY_MODERATION_SERVICE_TOKEN`，两侧需一致 |
 | 非 root 运行 | Dockerfile 运行时阶段以 `USER node`（uid 1000）运行，容器不以 root 运行 |
-| 数据库迁移 | 新增多张审计/攻击日志/账号策略表，当前迁移数 98；迁移文件位于 `app/drizzle/migrations/`，升级时正常执行 `drizzle-kit migrate` 即可 |
+| 数据库迁移 | 新增多张审计/攻击日志/账号策略表，当前迁移数 101；迁移文件位于 `app/drizzle/migrations/`，升级时正常执行 `drizzle-kit migrate` 即可 |
 
 ### <a id="回声社区内容审核服务可选" name="回声社区内容审核服务可选"></a>回声社区内容审核服务（可选）
 
@@ -1359,7 +1391,7 @@ VoiceHub/
 │   │   │   ├── PlayTimeManager.vue    # 播放时间管理
 │   │   │   ├── PermissionMatrix.vue  # 权限矩阵页
 │   │   │   ├── ProviderConfigSection.vue # OAuth 提供商配置组件
-│   │   │   ├── RequestTimeManager.vue # 投稿开放时段 & 重复投稿限制管理
+│   │   │   ├── RequestTimeManager.vue # 投稿计划 & 重复投稿限制管理
 │   │   │   ├── ScheduleForm.vue       # 排期表单
 │   │   │   ├── ScheduleItemPrint.vue  # 排期项目打印
 │   │   │   ├── ScheduleManager.vue    # 排期管理
@@ -1374,6 +1406,7 @@ VoiceHub/
 │   │   │   ├── StorageManager.vue     # 通用文件存储配置（S3 兼容对象存储）
 │   │   │   ├── SystemBoard.vue        # 系统看板（进程/数据库/表规模/生效配置/运行事件）
 │   │   │   ├── SongDownloadDialog.vue # 歌曲下载弹窗
+│   │   │   ├── SongDurationBackfillModal.vue # 补全歌曲时长弹窗
 │   │   │   ├── SongManagement.vue     # 歌曲管理
 │   │   │   ├── SongAudioUpload.vue    # 歌曲音频上传适配（时长校验与歌曲表单绑定）
 │   │   │   ├── SongSourceReplaceModal.vue # 歌曲换源弹窗（跨音源搜索与替换）
@@ -1437,6 +1470,7 @@ VoiceHub/
 │   │   │   ├── QQMusicLoginModal.vue # QQ音乐登录弹窗
 │   │   │   ├── RecentSongsModal.vue   # 最近播放弹窗
 │   │   │   ├── RequestForm.vue        # 点歌表单
+│   │   │   ├── RequestTimePickerModal.vue # 投稿计划选择弹窗（优先级/属性/名额与快捷引导）
 │   │   │   ├── ScheduleList.vue       # 排期列表展示
 │   │   │   ├── SongList.vue           # 歌曲列表
 │   │   │   └── SubmissionOptionsModal.vue # 投稿选项弹窗
@@ -1444,6 +1478,7 @@ VoiceHub/
 │   │   │   ├── AudioPlayer/   # 音频播放器组件模块
 │   │   │   │   ├── AudioElement.vue   # 音频元素组件
 │   │   │   │   ├── PlayerControls.vue # 播放器控制组件
+│   │   │   │   ├── PlayerCover.vue    # 播放器封面组件
 │   │   │   │   ├── PlayerInfo.vue     # 播放器信息组件
 │   │   │   │   └── VolumeControl.vue  # 播放器音量控制组件
 │   │   │   ├── Common/        # 通用UI组件
@@ -1455,6 +1490,7 @@ VoiceHub/
 │   │   │   │   ├── CustomSelect.vue   # 自定义选择器
 │   │   │   │   ├── DataTable.vue      # 通用数据表格组件
 │   │   │   │   ├── ErrorBoundary.vue  # 错误边界组件
+│   │   │   │   ├── ImageUploadInput.vue # 站点图片上传输入框
 │   │   │   │   ├── InputField.vue     # 通用输入框组件
 │   │   │   │   ├── LoadingState.vue   # 加载状态组件
 │   │   │   │   ├── MethodCard.vue     # 可展开卡片组件
@@ -1631,6 +1667,7 @@ VoiceHub/
 │       ├── broadcast-session.ts # 播出租约期限与连接监测
 │       ├── cover-theme.ts    # 封面取色与歌词主题色（AMLL 调色板）
 │       ├── debounce.ts       # 防抖工具
+│       ├── duration-backfill.ts # 补全歌曲时长范围筛选与失败重试口径
 │       ├── esaCaptcha.ts     # 阿里云 ESA AI验证码区域与服务端节点共享常量
 │       ├── grade-class-input.ts # 年级班级批量输入解析
 │       ├── gradeClassWeights.js # 年级排序权重
@@ -1644,6 +1681,7 @@ VoiceHub/
 │       ├── platforms.ts       # 平台元数据共享（白名单/显示名/图标）
 │       ├── playbackSource.ts  # 歌曲可播来源判定与自定义直链读取（唯一权威）
 │       ├── playerLayout.ts    # 播放器布局模式与自由拖拽坐标解析
+│       ├── requestTime.ts     # 投稿计划优先级、投稿属性匹配与生效层级规则
 │       ├── blacklist.ts       # 歌曲类型黑名单候选值共享（语种/曲风）
 │       ├── sentryUpstreamMusicErrors.ts # Sentry 上游音源错误过滤
 │       ├── preview-duration.ts # 播放地址时长与歌曲时长比对（试听片段检测）
@@ -1654,11 +1692,11 @@ VoiceHub/
 │       ├── storage-upload.ts # 通用文件直传流程（签发、PUT、完成校验）
 │       ├── storage-cover.ts # 站内封面地址生成与解析
 │       ├── audio-metadata.ts # 音频标签解析与文件名回退
-│       ├── storageProviders.ts # 存储厂商展示副本（与服务端预设契约一致）
+│       ├── storageProviders.ts # 存储厂商展示副本
 │       ├── neteaseApi.ts      # 网易云音乐API
 │       ├── neteaseCatalog.ts  # 网易云曲库播放响应的歌曲、音质与试听标记核验
 │       ├── qqCookie.ts        # QQ音乐登录Cookie存取与续期广播
-│       ├── qqUserLibrary.ts   # QQ音乐用户资料库（歌单/最近播放）
+│       ├── qqUserLibrary.ts   # QQ音乐用户资料库
 │       ├── oauth-register.ts  # OAuth注册工具
 │       ├── email-verification.ts # 注册邮箱验证码
 │       ├── embedded-browser.ts # 微信/QQ内置浏览器UA检测
@@ -1668,7 +1706,7 @@ VoiceHub/
 │       ├── oauth.ts           # OAuth工具
 │       ├── autoSchedule.ts    # 自动排期算法
 │       ├── schedule-duration.ts # 排期时长汇总与播出结束估算
-│       ├── schedulePlayTime.ts # 排期播出时段判定（带时段排期统计）
+│       ├── schedulePlayTime.ts # 排期播出时段判定
 │       ├── schedulePlaylist.ts # 排期队列身份匹配与续播位置
 │       ├── schedulePlaylistRefresh.ts # 排期队列按需串行刷新与旧结果丢弃
 │       ├── timeUtils.ts       # 时间工具
@@ -1776,7 +1814,7 @@ VoiceHub/
 │   │   │   │   └── send.post.ts     # 发送通知
 │   │   │   ├── permissions/         # 权限矩阵API
 │   │   │   │   ├── matrix.get.ts    # 读取角色权限模板与持有者统计
-│   │   │   │   └── matrix.put.ts    # 保存角色权限模板（安全阀校验）
+│   │   │   │   └── matrix.put.ts    # 保存角色权限模板
 │   │   │   ├── playback/            # 播放控制API
 │   │   │   │   ├── [id].put.ts      # 保存时段播出策略
 │   │   │   │   ├── control.post.ts  # 播出控制命令
@@ -1845,7 +1883,8 @@ VoiceHub/
 │   │   │   │   ├── cleanup/drain.post.ts # 执行一批持久化清理
 │   │   │   │   ├── cleanup/requeue.post.ts # 把保留的清理任务重新排队
 │   │   │   │   ├── song-audio/uploads/ # 歌曲音频上传会话（签发、查询、完成、取消）
-│   │   │   │   └── song-cover/uploads/ # 歌曲内嵌封面上传会话
+│   │   │   │   ├── song-cover/uploads/ # 歌曲内嵌封面上传会话
+│   │   │   │   └── site-image/uploads/ # 站点图片上传会话
 │   │   │   ├── system-settings/     # 系统设置API
 │   │   │   ├── year-review.get.ts    # 系统年度报告聚合（仅超级管理员）
 │   │   │   │   ├── [scope].ts       # 按模块隔离的配置读取与更新
@@ -1861,7 +1900,7 @@ VoiceHub/
 │   │   │   └── users/               # 用户管理API
 │   │   │       ├── [id]/            # 用户详情操作子目录
 │   │   │       │   ├── permissions.get.ts # 读取用户显式授权与有效权限
-│   │   │       │   ├── permissions.put.ts # 设置用户显式授权（越权与安全阀校验）
+│   │   │       │   ├── permissions.put.ts # 设置用户显式授权
 │   │   │       │   ├── reset-password.post.ts # 重置用户密码
 │   │   │       │   ├── songs.get.ts     # 获取用户点歌记录
 │   │   │       │   ├── status-logs.get.ts # 获取用户状态变更日志
@@ -1967,7 +2006,7 @@ VoiceHub/
 │   │   ├── notifications/  # 通知系统API
 │   │   │   ├── astrbot/             # AstrBot 绑定码、状态、解绑与测试推送
 │   │   │   │   ├── bind-code.post.ts # 发放指定平台的绑定码
-│   │   │   │   ├── bind-ticket.get.ts # 预览绑定链接（只读，不落库）
+│   │   │   │   ├── bind-ticket.get.ts # 预览绑定链接
 │   │   │   │   ├── bind-ticket.post.ts # 登录后确认绑定链接
 │   │   │   │   ├── status.get.ts     # 查询四平台绑定状态
 │   │   │   │   ├── test.post.ts      # 向当前绑定目标发送测试推送
@@ -1997,7 +2036,7 @@ VoiceHub/
 │   │   │   │   ├── song-resolve.post.ts # 机器人侧分享链接解析点歌
 │   │   │   │   ├── song-request.post.ts # 机器人侧点歌投稿
 │   │   │   │   ├── password-reset.post.ts # 私聊会话授权后的两步密码重置
-│   │   │   │   └── weekly-schedule.get.ts # 本周歌单（支持 format=text 纯文本）
+│   │   │   │   └── weekly-schedule.get.ts # 本周歌单
 │   │   ├── open/           # 开放API（无需认证）
 │   │   │   ├── card-codes/          # 点歌券开放API
 │   │   │   │   └── delete.post.ts   # 删除点歌券（兼容不支持 DELETE body 的代理）
@@ -2133,6 +2172,7 @@ VoiceHub/
 │   │   ├── admin-audit.ts # 管理员操作审计记录（脱敏摘要、静默失败）
 │   │   ├── admin-password-policy.ts # 管理员重置密码基础校验策略
 │   │   ├── admin-permission-routes.ts # 后台接口权限守卫表
+│   │   ├── admin-route-access.ts # 高危接口权限复核
 │   │   ├── admin-settings-scope.ts # 模块配置权限与字段白名单
 │   │   ├── apiError.ts     # 统一错误码抛出助手 createApiError
 │   │   ├── apiKeyUtils.ts  # API Key生成、哈希与校验
@@ -2174,10 +2214,13 @@ VoiceHub/
 │   │   ├── ip-utils.ts     # IP地址工具
 │   │   ├── permission-admin.ts # 权限矩阵数据层
 │   │   ├── permission-policy.ts # 权限模板/显式授权校验与安全阀纯策略
+│   │   ├── request-path.ts # 与路由器同源的请求路径读取
+│   │   ├── requestTimeAssignment.ts # 事务内投稿计划分配：优先级、同层随机、满额降级与名额扣减
+│   │   ├── requestTimeValidation.ts # 投稿计划优先级/投稿属性/时间范围字段格式校验
 │   │   ├── jwt-enhanced.ts # JWT工具
-│   │   ├── log-export.ts   # 日志导出（CSV 转义防公式注入 / JSONL）
+│   │   ├── log-export.ts   # 日志导出
 │   │   ├── log-manager.ts  # 日志管理工具
-│   │   ├── log-query.ts    # 日志列表与导出的共用筛选条件（北京日界）
+│   │   ├── log-query.ts    # 日志列表与导出的共用筛选条件
 │   │   ├── log-retention.ts # 数据库日志保留策略与清理
 │   │   ├── log-settings.ts # 日志级别与保留天数规范化
 │   │   ├── mediaStorage.ts # 社区/公告图片私有目录文件存储（路径防穿越 / 原子写入）
@@ -2186,7 +2229,7 @@ VoiceHub/
 │   │   │   ├── backup.ts    # 插件表备份清单与恢复写入
 │   │   │   ├── errors.ts    # 插件错误码构造
 │   │   │   ├── guest.js     # 注入沙箱的宿主环境与 __inspect/__invoke
-│   │   │   ├── manifest.ts  # 部署快照模块转发（实际快照为构建产物）
+│   │   │   ├── manifest.ts  # 部署快照模块转发
 │   │   │   ├── network.ts   # 出站请求校验、重定向与体积限制
 │   │   │   ├── platform.ts  # plugin:/musicfree: 平台键解析
 │   │   │   ├── prepare.ts   # 沙箱预置环境打包与脚本下载
@@ -2232,6 +2275,7 @@ VoiceHub/
 │   │   ├── scheduleReplayBinding.ts # 排期重播绑定工具
 │   │   ├── scheduleSongPool.ts # 排期备选池统计工具
 │   │   ├── serverTime.ts   # 服务器时间工具
+│   │   ├── yearReview.ts   # 年度音乐记录聚合与统计口径
 │   │   ├── sequence-sync.ts # 自增序列同步工具
 │   │   ├── siteUtils.ts    # 站点工具函数
 │   │   ├── step-up.ts        # 敏感操作二次验证窗口与场景白名单
@@ -2246,8 +2290,8 @@ VoiceHub/
 │   │   │   ├── file-verify.ts # 对象校验、条件复制与流式转存
 │   │   │   ├── presets.ts   # 厂商预设与端点/公网地址模板
 │   │   │   ├── provider.ts  # 配置解析与校验
-│   │   │   ├── s3-presign.ts # SigV4 预签名引擎（path/virtual 寻址）
-│   │   │   ├── self-check.ts # 一键自检（上传/读取/复制/删除/公网/CORS）
+│   │   │   ├── s3-presign.ts # SigV4 预签名引擎
+│   │   │   ├── self-check.ts # 一键自检
 │   │   │   ├── settings.ts  # 从 SystemSettings 读取存储配置
 │   │   │   ├── song-access.ts # 播放地址按歌曲可见性续签
 │   │   │   ├── test-config.ts # 自检配置合并与复用凭据目标一致性校验
@@ -3334,7 +3378,7 @@ Thanks goes to these wonderful people:
 本项目在开发过程中参考和使用了以下优秀的开源项目和API服务：
 
 - [落月API](https://doc.vkeys.cn/api-doc/)
-- [NeteaseCloudMusicApiEnhanced](https://github.com/NeteaseCloudMusicApiEnhanced/api-enhanced)
+- [NeteaseCloudMusicApi](https://github.com/MFC-Creations/NeteaseCloudMusicApi)
 - [meting-api](https://github.com/injahow/meting-api)
 - [lx-music-desktop](https://github.com/lyswhut/lx-music-desktop) (搜索功能参考)
 - [the1068fm - 深中风华子衿广播站点歌系统](https://github.com/SMS-COSMO/the1068fm)

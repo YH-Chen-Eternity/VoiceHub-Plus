@@ -12,6 +12,7 @@ overrides:
   minimatch@>=7.0.0 <11.0.1: 11.0.12
   minimatch@>=11.0.6 <11.0.10: 11.0.12
   esbuild@~0.18.20: 0.25.12
+  css-what@>=3.0.0 <8.1.0: 8.1.0
   tar@>=7.5.22 <8.0.0: 8.1.0
 
 importers:
@@ -36,9 +37,9 @@ importers:
       '@lucide/vue':
         specifier: ^1.87.0
         version: 1.87.0(vue@3.5.47(typescript@5.9.3))
-      '@neteasecloudmusicapienhanced/api':
-        specifier: ^4.41.1
-        version: 4.41.1
+      '@mf-creations/neteasecloudmusicapi':
+        specifier: 4.42.1
+        version: 4.42.1
       '@netlify/functions':
         specifier: ^2.8.2
         version: 2.8.2
@@ -1576,6 +1577,11 @@ packages:
     engines: {node: '>=18'}
     hasBin: true
 
+  '@mf-creations/neteasecloudmusicapi@4.42.1':
+    resolution: {integrity: sha512-4tVB29X0c3DXE3zd0RlnHNZJAm7Uo2kdMVMuDrSIoaYysjriGZUjGZTubC7FbwP29xkAz8UacpLpsrM8aqPfkw==}
+    engines: {node: '>=22'}
+    hasBin: true
+
   '@modelcontextprotocol/client@2.4.0':
     resolution: {integrity: sha512-LgrD2OphHuG12vfKFKz6SOnq7bKHQmhGJIAYdD+MZBn2npHEyry6uD8zvktodtl5CQM85MO0anUyD9JwmUmxww==}
     engines: {node: '>=20'}
@@ -1587,12 +1593,6 @@ packages:
   '@modelcontextprotocol/server@2.4.0':
     resolution: {integrity: sha512-rgR9yxSaAJ+bcsi/XroT/S2AfPiIWloXAnrdfYSCms9ivVju0ishu/wW0J21Ho6+ZOR1r7RyeRbjiRuF87ix5Q==}
     engines: {node: '>=20'}
-
-  '@neteasecloudmusicapienhanced/api@4.41.1':
-    resolution: {integrity: sha512-0QDKtLrSLfz4iP2M57nQTqRQuJkzJV2AUOjHSCSBgqOFQEoGkw4zSue8bbfkzz/lFRLvnIr9SjsrPj95BThxUQ==}
-    engines: {node: '>=12'}
-    deprecated: Package no longer supported. Contact Support at https://www.npmjs.com/support for more info.
-    hasBin: true
 
   '@neteasecloudmusicapienhanced/unblockmusic-utils@0.4.6':
     resolution: {integrity: sha512-8EFItYlyMEURAW8wQfEX2lOhNddgtMSpyoq6LgqmuEQzXMRcbqewer4QmVNyl+rBuaGABptNV/pWpLAY/Wk8Gw==}
@@ -4004,9 +4004,9 @@ packages:
     resolution: {integrity: sha512-X7sjQzceUhu1u7Y/ylrRZFU2FS6LRiFVp6rKLPg23y3x3c3DOKAwuXGDp+PAGjh6CSnCjYeAul8pcT8bAl+lSA==}
     engines: {node: ^10 || ^12.20.0 || ^14.13.0 || >=15.0.0}
 
-  css-what@6.2.2:
-    resolution: {integrity: sha512-u/O3vwbptzhMs3L1fQE82ZSLHQQfto5gyZzwteVIEyeaY5Fc7R4dapF/BvRoSYFeqfBk4m0V1Vafq5Pjv25wvA==}
-    engines: {node: '>= 6'}
+  css-what@8.1.0:
+    resolution: {integrity: sha512-P7VMq265N8+Qgb8o6dPpyGgq4oPa8kLaLKOadQva5Tk+JwPALXRh9TIqN3U4moxXJIUFrMFbgqg9D54FuWpGgQ==}
+    engines: {node: '>=20.19.0'}
 
   cssfilter@0.0.10:
     resolution: {integrity: sha512-FAaLDaplstoRsDR8XGYH51znUN0UY7nMc6Z9/fvE8EXGwvJE9hu7W2vHwx1+bd6gCYnln9nLbzxFTrcO9YQDZw==}
@@ -8026,6 +8026,10 @@ packages:
     resolution: {integrity: sha512-9OpKOLeaoNFecEp7P6iYbzze/5CqWoH7N3SMs/6y1XF4nMvFMspEGZzJ6uFi9MmQwXhyzqYoSEKO3tvA3Z/o2w==}
     engines: {node: ^20.19.0 || ^22.12.0 || >=23}
 
+  yargs@18.2.1:
+    resolution: {integrity: sha512-0jkW1G4tKoGBS83KX29iv8yjnnfWi2mpl/llURSvX+ldzzowcb7yfhGNWtoInymcYjRSqh1n/ZfcuJZoc/fZfQ==}
+    engines: {node: ^20.19.0 || ^22.12.0 || >=23}
+
   ylru@1.4.0:
     resolution: {integrity: sha512-2OQsPNEmBCvXuFlIni/a+Rn+R2pHW9INm0BxXJ4hVDA8TirqMj+J/Rp9ItLatT/5pZqWwefVrTQcHpixsxnVlA==}
     engines: {node: '>= 4.0.0'}
@@ -9399,6 +9403,32 @@ snapshots:
       - encoding
       - supports-color
 
+  '@mf-creations/neteasecloudmusicapi@4.42.1':
+    dependencies:
+      '@neteasecloudmusicapienhanced/unblockmusic-utils': 0.4.6
+      axios: 1.22.0
+      crypto-js: 4.2.0
+      dotenv: 17.4.2
+      express: 5.3.0
+      express-fileupload: 1.6.0
+      fzstd: 0.1.1
+      gzip: 0.1.0
+      jsdom: 24.1.3
+      music-metadata: 11.16.1
+      node-forge: 1.4.4
+      pac-proxy-agent: 7.2.0
+      qrcode: 1.5.4
+      safe-decode-uri-component: 1.2.1
+      tunnel: 0.0.6
+      xml2js: 0.6.2
+      yargs: 18.2.1
+    transitivePeerDependencies:
+      - bufferutil
+      - canvas
+      - debug
+      - supports-color
+      - utf-8-validate
+
   '@modelcontextprotocol/client@2.4.0':
     dependencies:
       '@modelcontextprotocol/core': 2.4.0
@@ -9417,32 +9447,6 @@ snapshots:
     dependencies:
       '@modelcontextprotocol/core': 2.4.0
       zod: 4.6.7
-
-  '@neteasecloudmusicapienhanced/api@4.41.1':
-    dependencies:
-      '@neteasecloudmusicapienhanced/unblockmusic-utils': 0.4.6
-      axios: 1.22.0
-      crypto-js: 4.2.0
-      dotenv: 17.4.2
-      express: 5.3.0
-      express-fileupload: 1.6.0
-      fzstd: 0.1.1
-      gzip: 0.1.0
-      jsdom: 24.1.3
-      music-metadata: 11.16.1
-      node-forge: 1.4.4
-      pac-proxy-agent: 7.2.0
-      qrcode: 1.5.4
-      safe-decode-uri-component: 1.2.1
-      tunnel: 0.0.6
-      xml2js: 0.6.2
-      yargs: 18.2.0
-    transitivePeerDependencies:
-      - bufferutil
-      - canvas
-      - debug
-      - supports-color
-      - utf-8-validate
 
   '@neteasecloudmusicapienhanced/unblockmusic-utils@0.4.6':
     dependencies:
@@ -12117,7 +12121,7 @@ snapshots:
     dependencies:
       boolbase: 1.0.0
       css-select: 5.2.2
-      css-what: 6.2.2
+      css-what: 8.1.0
       domelementtype: 2.3.0
       domhandler: 5.0.3
       domutils: 3.2.2
@@ -12308,7 +12312,7 @@ snapshots:
   css-select@5.2.2:
     dependencies:
       boolbase: 1.0.0
-      css-what: 6.2.2
+      css-what: 8.1.0
       domhandler: 5.0.3
       domutils: 3.2.2
       nth-check: 2.1.1
@@ -12318,7 +12322,7 @@ snapshots:
       mdn-data: 2.27.1
       source-map-js: 1.3.0
 
-  css-what@6.2.2: {}
+  css-what@8.1.0: {}
 
   cssfilter@0.0.10: {}
 
@@ -16868,6 +16872,15 @@ snapshots:
       yargs-parser: 21.1.1
 
   yargs@18.2.0:
+    dependencies:
+      cliui: 9.0.1
+      escalade: 3.2.0
+      get-caller-file: 2.0.5
+      string-width: 8.3.0
+      y18n: 5.0.8
+      yargs-parser: 22.0.0
+
+  yargs@18.2.1:
     dependencies:
       cliui: 9.0.1
       escalade: 3.2.0
