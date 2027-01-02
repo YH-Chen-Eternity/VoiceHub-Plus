@@ -8,7 +8,7 @@ export const SERIES_LABELS = {
   inbound: '入站', outbound: '出站', rx: '下行', tx: '上行'
 }
 
-export const SERIES_COLORS = ['#3b82f6', '#f87171', '#34d399', '#22d3ee', '#a78bfa', '#fbbf24']
+export const SERIES_COLORS = ['var(--primary)', 'var(--error)', 'var(--success)', 'var(--info)', 'var(--color-indigo)', 'var(--warning)']
 
 export function toNumber(v, fallback = 0) {
   const n = typeof v === 'number' ? v : Number(v)

@@ -3,7 +3,7 @@
 </template>
 
 <script setup>
-// 獨立全屏看板：不套用後台 layout，深色雷池風格由 Shell 自帶。
+// 独立全屏看板：不套用后台 layout，页面样式沿用 VoiceHub 主题变量（深色/浅色主题自适应）。
 definePageMeta({
   layout: false,
   middleware: ['ops-board']
@@ -11,7 +11,6 @@ definePageMeta({
 
 useHead({
   title: '运维数据看板',
-  meta: [{ name: 'robots', content: 'noindex, nofollow' }],
-  bodyAttrs: { style: 'background:#0b1020;margin:0' }
+  meta: [{ name: 'robots', content: 'noindex, nofollow' }]
 })
 </script>

@@ -7600,6 +7600,8 @@ export const serverErrors = {
   AUTH_EMAIL_TAKEN: 'This email is already bound to another account. Use a different email or sign in to the original account.',
   AUTH_EMAIL_UNREACHABLE: 'This email address cannot receive mail. Please check for typos (wrong domain, missing letters).',
   AUTH_ACCOUNT_CURRENTLY_UNAVAILABLE: 'This account is currently unavailable',
+  AUTH_ACCOUNT_PENDING_DELETION:
+    'This account has requested deletion and cannot sign in during the grace period. Use the cancel link in the deletion confirmation email to restore it.',
   AUTH_NO_SECURITY_EMAIL:
     'This account has no security email bound and cannot recover the password this way. Please contact an administrator.',
   AUTH_RESET_LINK_INVALIDATED: 'This reset link is no longer valid (the password has been changed)',

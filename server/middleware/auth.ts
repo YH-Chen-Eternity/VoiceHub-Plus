@@ -159,7 +159,7 @@ export default defineEventHandler(async (event) => {
         httpOnly: true,
         secure: isSecure,
         sameSite: 'lax',
-        maxAge: 60 * 60 * 6, // 6小时
+        maxAge: 60 * 60 * 24 * 7, // 7天
         path: '/'
       })
     }
@@ -190,8 +190,7 @@ export default defineEventHandler(async (event) => {
     const user = userResult[0] || null
 
     // 用户不存在或状态异常时token无效
-    // pending_deletion = 自助注销宽限期内，仍然允许访问（登录即撤销注销）
-    if (!user || (user.status !== 'active' && user.status !== 'pending_deletion')) {
+    if (!user || user.status !== 'active') {
       if (degradeToAnonymous(true)) return
       clearAuthCookie(event)
 
@@ -203,8 +202,8 @@ export default defineEventHandler(async (event) => {
             ? '该账号已毕业，限制访问'
             : user.status === 'pending'
               ? '账号待管理员审核，请耐心等待'
-              : user.status === 'merged'
-                ? '该账号已合并到你的原账号，请用原账号登录（忘记密码可用邮箱重置）'
+              : user.status === 'pending_deletion'
+                ? '该账号已申请注销，宽限期内不能登录；如需恢复请使用注销确认邮件中的撤销链接'
                 : '该账号已被禁用'
 
       return sendError(
@@ -220,8 +219,8 @@ export default defineEventHandler(async (event) => {
                   ? SERVER_ERROR_CODES.AUTH_ACCOUNT_WITHDRAWN
                   : user?.status === 'graduate'
                     ? SERVER_ERROR_CODES.AUTH_ACCOUNT_GRADUATED
-                    : user?.status === 'merged'
-                      ? SERVER_ERROR_CODES.AUTH_ACCOUNT_MERGED
+                    : user?.status === 'pending_deletion'
+                      ? SERVER_ERROR_CODES.AUTH_ACCOUNT_PENDING_DELETION
                       : SERVER_ERROR_CODES.AUTH_ACCOUNT_DISABLED_OR_RESTRICTED
           }
         })

@@ -211,8 +211,8 @@ export class SmtpService {
     accountDeletionScheduled: `
       <p>您好 <strong>{{username}}</strong>，您的账号注销申请已受理。</p>
       <p>账号数据将<b>保留 {{graceDays}} 天</b>，计划清理时间：<strong>{{scheduledAt}}</strong>。</p>
-      <p style="color: #c0392b;">在清理之前，只要<b>登录一次本站</b>即可自动撤销注销、恢复账号；逾期未登录，账号信息将被清理。</p>
-      <p>如果这不是您本人的操作，请立即登录并修改密码。</p>
+      <p style="color: #c0392b;">宽限期内账号不能登录。如需撤销注销，请点击本邮件中的「撤销注销申请」按钮（{{cancelLinkExpire}}内有效）；逾期未撤销，账号信息将被清理。</p>
+      <p>如果这不是您本人的操作，请勿注销并尽快联系管理员。</p>
     `,
     accountDeletionCompleted: `
       <p>您好 <strong>{{username}}</strong>，您的账号已于 <strong>{{deletedAt}}</strong> 完成注销。</p>
@@ -388,7 +388,8 @@ export class SmtpService {
       subject: '账号注销申请已受理 | {{siteTitle}}',
       contentType: 'accountDeletionScheduled',
       headerSubtitle: '账号注销',
-      variables: ['username', 'graceDays', 'scheduledAt']
+      actionText: '撤销注销申请',
+      variables: ['username', 'graceDays', 'scheduledAt', 'cancelLinkExpire', 'actionUrl']
     },
     'account.deletion.completed': {
       name: '账号已注销',

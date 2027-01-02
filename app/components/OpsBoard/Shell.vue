@@ -3,7 +3,7 @@
     <!-- 頂部：標題 / 時間範圍 / 重新整理狀態 / 手動重新整理 -->
     <header class="ob-header">
       <div class="ob-brand">
-        <span class="ob-logo" aria-hidden="true">◈</span>
+        <span class="ob-logo" aria-hidden="true"><Gauge :size="20" /></span>
         <div class="ob-brand-text">
           <h1 class="ob-title">运维数据看板</h1>
           <p class="ob-sub">VoiceHub · 安全与流量总览</p>
@@ -35,7 +35,7 @@
             <option v-for="p in pollOptions" :key="p.value" :value="p.value">刷新 {{ p.label }}</option>
           </select>
           <button class="ob-btn" :disabled="refreshing" @click="manualRefresh">
-            <span class="ob-refresh-icon" :class="{ 'ob-spin': refreshing }" aria-hidden="true">⟳</span>
+            <RefreshCw :size="14" :class="{ 'ob-spin': refreshing }" aria-hidden="true" />
             刷新
           </button>
         </div>
@@ -101,7 +101,7 @@
             title="攻击 IP Top"
             :items="data.attacks?.ipTop"
             :estimated="estimated"
-            color="#f87171"
+            color="var(--error)"
             :empty-text="errors.attacks && !data.attacks ? '数据暂不可用' : '暂无数据'"
           />
         </div>
@@ -111,7 +111,7 @@
             title="地域分布"
             :items="data.attacks?.regions"
             :estimated="estimated"
-            color="#22d3ee"
+            color="var(--info)"
             :empty-text="errors.attacks && !data.attacks ? '数据暂不可用' : '暂无数据'"
           />
         </div>
@@ -122,7 +122,7 @@
             title="受访页面 Top"
             :items="data.pages?.pagesTop"
             :estimated="estimated"
-            color="#3b82f6"
+            color="var(--primary)"
             :empty-text="errors.pages && !data.pages ? '数据暂不可用' : '暂无数据'"
           />
         </div>
@@ -132,7 +132,7 @@
             title="UA 分布"
             :items="data.pages?.uaTop"
             :estimated="estimated"
-            color="#a78bfa"
+            color="var(--color-indigo)"
             :empty-text="errors.pages && !data.pages ? '数据暂不可用' : '暂无数据'"
           />
         </div>
@@ -157,6 +157,7 @@
 
 <script setup>
 import { computed, onMounted, onUnmounted, provide, reactive, ref } from 'vue'
+import { Gauge, RefreshCw } from '@lucide/vue'
 import {
   formatCount, formatPercent, toChart, toTopItems, sparkOf,
   deltaFromSeries, formatClock
@@ -381,36 +382,36 @@ const metricCards = computed(() => {
 
 <style>
 /* ============================================================
-   OpsBoard 看板設計系統（僅本頁使用，類雷池 SafeLine 深色卡片風）
-   以 .ob- 前綴隔離，不影響 VoiceHub 後台既有頁面樣式。
+   OpsBoard 看板样式：沿用 VoiceHub 主题变量（ClassicDark / ClassicLight / ModernLight 自适应），
+   以 .ob- 前缀隔离，不覆盖其他页面样式。
    ============================================================ */
 .ob-shell {
-  --ob-bg: #0b1020;
-  --ob-card: #131a2c;
-  --ob-card-2: #0e1524;
-  --ob-border: #232d47;
-  --ob-text: #e6ecf7;
-  --ob-muted: #8a97b4;
-  --ob-blue: #3b82f6;
-  --ob-cyan: #22d3ee;
-  --ob-green: #34d399;
-  --ob-red: #f87171;
-  --ob-amber: #fbbf24;
-  --ob-purple: #a78bfa;
+  --ob-bg: var(--bg-primary);
+  --ob-card: var(--bg-secondary);
+  --ob-card-2: var(--bg-tertiary);
+  --ob-border: var(--border-secondary);
+  --ob-text: var(--text-primary);
+  --ob-muted: var(--text-tertiary);
+  --ob-blue: var(--primary);
+  --ob-cyan: var(--info);
+  --ob-green: var(--success);
+  --ob-red: var(--error);
+  --ob-amber: var(--warning);
+  --ob-purple: var(--color-indigo);
   position: fixed;
   inset: 0;
   overflow-y: auto;
   overflow-x: hidden;
   padding: 20px 22px 40px;
-  background: radial-gradient(1200px 600px at 18% -12%, rgba(59, 130, 246, .10), transparent 60%), var(--ob-bg);
+  background: var(--ob-bg);
   color: var(--ob-text);
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-family: inherit;
   -webkit-font-smoothing: antialiased;
 }
 .ob-shell * { box-sizing: border-box; }
 .ob-shell::-webkit-scrollbar { width: 8px; }
 .ob-shell::-webkit-scrollbar-track { background: transparent; }
-.ob-shell::-webkit-scrollbar-thumb { background: #2a3654; border-radius: 8px; }
+.ob-shell::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 8px; }
 
 /* ---- Header ---- */
 .ob-header {
@@ -419,57 +420,56 @@ const metricCards = computed(() => {
 }
 .ob-brand { display: flex; align-items: center; gap: 12px; }
 .ob-logo {
-  width: 40px; height: 40px; flex-shrink: 0; border-radius: 11px;
+  width: 40px; height: 40px; flex-shrink: 0; border-radius: var(--radius-xl);
   display: inline-flex; align-items: center; justify-content: center;
   font-size: 22px; color: #fff;
-  background: linear-gradient(135deg, #3b82f6, #22d3ee);
-  box-shadow: 0 4px 18px rgba(59, 130, 246, .35);
+  background: var(--primary);
 }
 .ob-brand-text { line-height: 1.2; }
-.ob-title { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: .3px; }
+.ob-title { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: .2px; color: var(--ob-text); }
 .ob-sub { margin: 3px 0 0; font-size: 11px; color: var(--ob-muted); }
 .ob-badge {
   font-size: 11px; padding: 3px 9px; border-radius: 20px; white-space: nowrap;
 }
 .ob-est {
-  font-size: 10px; color: var(--ob-amber); border: 1px solid rgba(251, 191, 36, .32);
-  background: rgba(251, 191, 36, .08); padding: 2px 8px; border-radius: 20px; white-space: nowrap;
+  font-size: 10px; color: var(--warning); border: 1px solid var(--warning-border);
+  background: var(--warning-10); padding: 2px 8px; border-radius: 20px; white-space: nowrap;
 }
 .ob-controls { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .ob-tabs {
-  display: inline-flex; padding: 3px; gap: 2px; border-radius: 9px;
-  background: var(--ob-card); border: 1px solid var(--ob-border);
+  display: inline-flex; padding: 3px; gap: 2px; border-radius: var(--radius-xl);
+  background: var(--bg-primary-40); border: 1px solid var(--border-secondary);
 }
 .ob-tab {
   border: 0; background: transparent; color: var(--ob-muted); cursor: pointer;
-  font-size: 12px; padding: 6px 12px; border-radius: 7px; transition: .18s; white-space: nowrap;
+  font-size: 12px; font-weight: 700; padding: 6px 12px; border-radius: var(--radius-lg); transition: .18s; white-space: nowrap;
 }
 .ob-tab:hover { color: var(--ob-text); }
-.ob-tab.active { background: rgba(59, 130, 246, .18); color: #8ab6ff; font-weight: 600; }
+.ob-tab.active { background: var(--primary); color: #fff; font-weight: 700; }
 .ob-meta { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 11px; color: var(--ob-muted); }
 .ob-live { display: inline-flex; align-items: center; gap: 6px; }
 .ob-dot {
   width: 7px; height: 7px; border-radius: 50%; background: var(--ob-green);
-  box-shadow: 0 0 0 4px rgba(52, 211, 153, .14); animation: ob-pulse 2s infinite;
+  box-shadow: 0 0 0 4px var(--success-20); animation: ob-pulse 2s infinite;
 }
 .ob-dot.paused { background: var(--ob-muted); box-shadow: none; animation: none; }
-@keyframes ob-pulse { 50% { box-shadow: 0 0 0 7px rgba(52, 211, 153, 0); } }
+@keyframes ob-pulse { 50% { box-shadow: 0 0 0 7px var(--success-5); } }
 .ob-warn-tag {
-  color: var(--ob-amber); background: rgba(251, 191, 36, .08);
-  border: 1px solid rgba(251, 191, 36, .25); border-radius: 6px; padding: 2px 8px;
+  color: var(--ob-amber); background: var(--warning-10);
+  border: 1px solid var(--warning-border); border-radius: var(--radius-md); padding: 2px 8px;
 }
 .ob-select, .ob-btn {
-  background: var(--ob-card); color: var(--ob-text); border: 1px solid var(--ob-border);
-  border-radius: 8px; font-size: 12px; padding: 6px 10px; cursor: pointer; transition: .18s;
+  background: var(--bg-primary-40); color: var(--text-secondary); border: 1px solid var(--border-secondary);
+  border-radius: var(--radius-xl); font-size: 12px; font-weight: 700; padding: 6px 10px; cursor: pointer; transition: .18s;
 }
-.ob-select:hover, .ob-btn:hover { border-color: #3b82f6; }
+.ob-select:hover, .ob-btn:hover { border-color: var(--primary); color: var(--text-primary); }
+.ob-select:focus { outline: none; border-color: var(--primary); }
 .ob-btn { display: inline-flex; align-items: center; gap: 6px; }
 .ob-btn:disabled { opacity: .6; cursor: default; }
-.ob-refresh-icon { display: inline-block; font-size: 15px; line-height: 1; }
 .ob-spin { animation: ob-spin 1s linear infinite; }
 @keyframes ob-spin { to { transform: rotate(360deg); } }
 
-/* ---- 網格 ---- */
+/* ---- 网格 ---- */
 .ob-body { max-width: 1680px; margin: 0 auto; }
 .ob-metrics {
   display: grid; gap: 14px; margin-bottom: 16px;
@@ -489,42 +489,44 @@ const metricCards = computed(() => {
   height: 100%;
   background: var(--ob-card);
   border: 1px solid var(--ob-border);
-  border-radius: 12px;
+  border-radius: var(--radius-2xl);
   padding: 16px 18px;
-  box-shadow: 0 2px 14px rgba(0, 0, 0, .16);
+  box-shadow: var(--shadow-md);
   display: flex; flex-direction: column;
+  transition: border-color .2s;
 }
+.ob-card:hover { border-color: var(--border-tertiary); }
 .ob-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
-.ob-card-title { margin: 0; font-size: 14px; font-weight: 600; color: var(--ob-text); }
+.ob-card-title { margin: 0; font-size: 14px; font-weight: 800; color: var(--ob-text); }
 .ob-card-tools { display: flex; align-items: center; gap: 10px; }
-.ob-mini-tabs { display: inline-flex; gap: 2px; padding: 2px; border-radius: 7px; background: var(--ob-card-2); }
+.ob-mini-tabs { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--radius-lg); background: var(--bg-tertiary-40); }
 .ob-mini-tabs button {
-  border: 0; background: transparent; color: var(--ob-muted); font-size: 11px;
-  padding: 3px 9px; border-radius: 5px; cursor: pointer;
+  border: 0; background: transparent; color: var(--ob-muted); font-size: 11px; font-weight: 700;
+  padding: 3px 9px; border-radius: var(--radius-md); cursor: pointer;
 }
-.ob-mini-tabs button.active { background: rgba(59, 130, 246, .18); color: #8ab6ff; }
+.ob-mini-tabs button.active { background: var(--primary); color: #fff; }
 .ob-chart-card { min-height: 280px; }
 .ob-subtle { font-size: 11px; color: var(--ob-muted); }
 .ob-empty {
   flex: 1; min-height: 90px; display: flex; align-items: center; justify-content: center;
   color: var(--ob-muted); font-size: 13px; text-align: center;
-  border: 1px dashed var(--ob-border); border-radius: 8px; padding: 16px;
+  border: 1px dashed var(--ob-border); border-radius: var(--radius-xl); padding: 16px;
 }
 .ob-warn { color: var(--ob-amber); }
 
-/* ---- 共用小零件（供區塊元件復用）---- */
+/* ---- 共用小零件（供区块元件复用）---- */
 .ob-kv { display: flex; flex-direction: column; gap: 10px; }
 .ob-kv-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 12px; }
 .ob-kv-key { color: var(--ob-muted); }
 .ob-kv-val { color: var(--ob-text); font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; word-break: break-all; }
-.ob-bar { height: 8px; border-radius: 6px; background: var(--ob-card-2); overflow: hidden; }
+.ob-bar { height: 8px; border-radius: 6px; background: var(--bg-tertiary); overflow: hidden; }
 .ob-bar-fill { height: 100%; border-radius: 6px; transition: width .5s ease; }
 .ob-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.ob-mini-value { font-size: 20px; font-weight: 700; color: var(--ob-text); font-variant-numeric: tabular-nums; }
+.ob-mini-value { font-size: 20px; font-weight: 800; color: var(--ob-text); font-variant-numeric: tabular-nums; }
 .ob-mini-label { font-size: 11px; color: var(--ob-muted); margin-bottom: 4px; }
-.ob-footer { margin-top: 26px; text-align: center; font-size: 11px; color: var(--ob-muted); opacity: .75; }
+.ob-footer { margin-top: 26px; text-align: center; font-size: 11px; color: var(--ob-muted); }
 
-/* ---- 多端適配 ---- */
+/* ---- 多端适配 ---- */
 @media (max-width: 1100px) {
   .ob-span-3, .ob-span-4 { grid-column: span 6; }
   .ob-span-8 { grid-column: span 12; }
@@ -535,7 +537,7 @@ const metricCards = computed(() => {
   .ob-controls { width: 100%; flex-direction: column; align-items: flex-start; }
   .ob-tabs { width: 100%; overflow-x: auto; }
   .ob-tab { flex: 1; }
-  .ob-grid > * { grid-column: span 12 !important; } /* 行動端單列卡片 */
+  .ob-grid > * { grid-column: span 12 !important; }
 }
 @media (max-width: 480px) {
   .ob-metrics { grid-template-columns: 1fr; }

@@ -1107,11 +1107,6 @@ const performLogin = async () => {
       return '2fa'
     }
 
-    // 注销宽限期内登录 → 后端会自动撤销注销，这里给用户明确提示
-    if (response.deletionCancelled) {
-      showToast?.('已自动撤销之前的注销申请，账号已恢复', 'success')
-    }
-
     // 登录成功，刷新认证状态
     await auth.initAuth(true)
     await recordLegalConsent()

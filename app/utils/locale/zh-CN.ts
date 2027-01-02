@@ -7395,6 +7395,7 @@ export const serverErrors = {
   AUTH_EMAIL_TAKEN: '该邮箱已被其他账号绑定，请换一个邮箱或直接登录原账号',
   AUTH_EMAIL_UNREACHABLE: '该邮箱收不到邮件，请检查地址是否写错（常见：域名拼错、少个字母）',
   AUTH_ACCOUNT_CURRENTLY_UNAVAILABLE: '该账号当前不可用',
+  AUTH_ACCOUNT_PENDING_DELETION: '该账号已申请注销，宽限期内不能登录；如需恢复请使用注销确认邮件中的撤销链接',
   AUTH_NO_SECURITY_EMAIL: '该账号未绑定安全邮箱，无法通过此方式找回密码。请联系管理员。',
   AUTH_RESET_LINK_INVALIDATED: '该重置链接已失效（密码已被修改）',
   AUTH_CAPTCHA_REQUIRED: '请完成人机验证',

@@ -51,8 +51,8 @@ function val(v) {
 
 <style scoped>
 .state-pill { font-size: 10px; padding: 2px 9px; border-radius: 20px; }
-.state-pill.ok { color: var(--ob-green); background: rgba(52, 211, 153, .1); border: 1px solid rgba(52, 211, 153, .28); }
-.state-pill.off { color: var(--ob-muted); background: rgba(255, 255, 255, .05); border: 1px solid var(--ob-border); }
-.state-kv { border-top: 1px solid var(--ob-border); padding-top: 12px; }
+.state-pill.ok { color: var(--success); background: var(--success-10); border: 1px solid var(--success-border); }
+.state-pill.off { color: var(--text-tertiary); background: var(--bg-tertiary); border: 1px solid var(--border-secondary); }
+.state-kv { border-top: 1px solid var(--border-secondary); padding-top: 12px; }
 .state-note { margin: auto 0 0; padding-top: 12px; font-size: 11px; color: var(--ob-muted); opacity: .75; }
 </style>

@@ -91,24 +91,24 @@ const sparkArea = computed(() =>
 
 <style scoped>
 .metric {
-  --ob-accent-color: #3b82f6;
+  --ob-accent-color: var(--primary);
   display: flex;
   flex-direction: column;
   gap: 8px;
   min-height: 120px;
 }
-.metric.accent-blue { --ob-accent-color: #3b82f6; }
-.metric.accent-red { --ob-accent-color: #f87171; }
-.metric.accent-amber { --ob-accent-color: #fbbf24; }
-.metric.accent-green { --ob-accent-color: #34d399; }
-.metric.accent-cyan { --ob-accent-color: #22d3ee; }
-.metric.accent-purple { --ob-accent-color: #a78bfa; }
+.metric.accent-blue { --ob-accent-color: var(--primary); }
+.metric.accent-red { --ob-accent-color: var(--error); }
+.metric.accent-amber { --ob-accent-color: var(--warning); }
+.metric.accent-green { --ob-accent-color: var(--success); }
+.metric.accent-cyan { --ob-accent-color: var(--info); }
+.metric.accent-purple { --ob-accent-color: var(--color-indigo); }
 
 .metric-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.metric-label { font-size: 13px; color: var(--ob-muted); font-weight: 500; }
+.metric-label { font-size: 13px; color: var(--text-tertiary); font-weight: 600; }
 .est-tag {
-  font-size: 10px; color: var(--ob-amber); border: 1px solid rgba(251, 191, 36, .35);
-  background: rgba(251, 191, 36, .08); padding: 1px 6px; border-radius: 6px; flex-shrink: 0;
+  font-size: 10px; color: var(--warning); border: 1px solid var(--warning-border);
+  background: var(--warning-10); padding: 1px 6px; border-radius: 6px; flex-shrink: 0;
 }
 .metric-value-row { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
 .metric-value {
@@ -120,7 +120,7 @@ const sparkArea = computed(() =>
 .metric-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .delta { font-size: 12px; color: var(--ob-muted); font-variant-numeric: tabular-nums; }
 .hint { font-size: 11px; color: var(--ob-muted); opacity: .85; }
-.hint.warn { color: var(--ob-amber); opacity: 1; }
+.hint.warn { color: var(--warning); opacity: 1; }
 .spark { width: 88px; height: 32px; color: var(--ob-accent-color); flex-shrink: 0; }
 @media (max-width: 520px) { .metric-value { font-size: 26px; } }
 </style>

@@ -63,21 +63,20 @@ const peakHint = computed(() => {
 .online { position: relative; overflow: hidden; }
 .online::after {
   content: ''; position: absolute; right: -40px; top: -40px; width: 160px; height: 160px;
-  background: radial-gradient(circle, rgba(34, 211, 238, .12), transparent 70%); pointer-events: none;
+  background: radial-gradient(circle, var(--primary-glow-20), transparent 70%); pointer-events: none;
 }
 .live-tag { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--ob-green); }
 .online-main { display: flex; align-items: baseline; gap: 8px; margin: 6px 0 14px; }
 .online-num {
   font-size: 48px; font-weight: 800; line-height: 1; letter-spacing: -1.5px;
-  color: #fff; font-variant-numeric: tabular-nums;
-  text-shadow: 0 2px 24px rgba(34, 211, 238, .25);
+  color: var(--text-primary); font-variant-numeric: tabular-nums;
 }
 .online-unit { font-size: 13px; color: var(--ob-muted); }
 
 .online-peak { border-top: 1px solid var(--ob-border); padding: 12px 0 0; margin-bottom: 12px; }
 .peak-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .peak-label { font-size: 12px; color: var(--ob-muted); }
-.peak-value { font-size: 22px; font-weight: 700; color: #fbbf24; font-variant-numeric: tabular-nums; }
+.peak-value { font-size: 22px; font-weight: 800; color: var(--warning); font-variant-numeric: tabular-nums; }
 .peak-value em { font-size: 12px; font-style: normal; font-weight: 500; color: var(--ob-muted); margin-left: 3px; }
 .peak-sub { margin: 4px 0 0; font-size: 11px; color: var(--ob-muted); opacity: .85; }
 
@@ -86,7 +85,7 @@ const peakHint = computed(() => {
   font-size: 12px; color: var(--ob-muted);
   border-top: 1px solid var(--ob-border); padding-top: 12px;
 }
-.online-sub strong { color: var(--ob-cyan); font-size: 15px; font-variant-numeric: tabular-nums; }
+.online-sub strong { color: var(--primary); font-size: 15px; font-variant-numeric: tabular-nums; }
 .online-hint { margin: 10px 0 0; font-size: 11px; color: var(--ob-muted); opacity: .8; }
 .online-est { position: absolute; right: 18px; bottom: 16px; }
 @media (max-width: 480px) { .online-num { font-size: 40px; } }

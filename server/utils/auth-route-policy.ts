@@ -38,6 +38,8 @@ export const PUBLIC_API_EXACT_ROUTES: readonly RoutePolicy[] = [
   { path: '/api/auth/2fa/verify', methods: ['POST'] },
   { path: '/api/auth/2fa/send-email', methods: ['POST'] },
   { path: '/api/auth/forgot-password', methods: ['POST'] },
+  // 注销宽限期邮件撤销链接：不需要登录态，凭邮件里的限时令牌由接口自身校验
+  { path: '/api/auth/cancel-account-deletion', methods: ['POST'] },
   { path: '/api/auth/reset-password', methods: ['POST'] },
   { path: '/api/auth/captcha', methods: GET_METHODS },
   // ESA 人机验证公共验证接口（登录/注册前置流程匿名签发凭证）

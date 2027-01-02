@@ -11,7 +11,7 @@ import { JWTEnhanced } from '~~/server/utils/jwt-enhanced'
 import { createApiError } from '~~/server/utils/apiError'
 import { SERVER_ERROR_CODES } from '~~/server/config/constants'
 
-export const AUTH_SESSION_MAX_AGE_SECONDS = 60 * 60 * 6
+export const AUTH_SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7
 
 function getSessionExpiry() {
   const expiresAt = getServerDate()

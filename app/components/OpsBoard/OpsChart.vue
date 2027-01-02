@@ -53,7 +53,7 @@
         <g :transform="`rotate(-90 ${donut.cx} ${donut.cy})`">
           <circle
             :cx="donut.cx" :cy="donut.cy" :r="donut.r" fill="none"
-            stroke="#232d47" :stroke-width="donut.sw"
+            class="donut-track" :stroke-width="donut.sw"
           />
           <circle
             v-for="(a, i) in arcs" :key="'d' + i"
@@ -298,13 +298,14 @@ const legendItems = computed(() => {
 <style scoped>
 .chart-wrap { width: 100%; overflow: hidden; }
 .chart-svg { display: block; max-width: 100%; }
-.grid-line { stroke: rgba(255, 255, 255, .07); stroke-width: 1; }
-.axis-text { fill: var(--ob-muted); font-size: 10px; }
-.donut-total { fill: var(--ob-text); font-size: 20px; font-weight: 700; }
-.donut-label { fill: var(--ob-muted); font-size: 11px; }
+.grid-line { stroke: var(--border-secondary); stroke-width: 1; }
+.donut-track { stroke: var(--bg-tertiary); }
+.axis-text { fill: var(--text-tertiary); font-size: 10px; }
+.donut-total { fill: var(--text-primary); font-size: 20px; font-weight: 800; }
+.donut-label { fill: var(--text-tertiary); font-size: 11px; }
 .chart-legend {
   display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 8px;
-  font-size: 11px; color: var(--ob-muted);
+  font-size: 11px; color: var(--text-tertiary);
 }
 .lg-item { display: inline-flex; align-items: center; gap: 6px; }
 .lg-dot { width: 8px; height: 8px; border-radius: 2px; display: inline-block; flex-shrink: 0; }

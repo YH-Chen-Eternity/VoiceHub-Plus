@@ -21,8 +21,11 @@ import { users } from '~/drizzle/schema'
 import { createApiError } from '~~/server/utils/apiError'
 import { getServerDate, getServerTimestamp } from '~~/server/utils/serverTime'
 import { delStoreIfValue, getStore, parseStoreJson, verifyStateCode } from '~~/server/utils/captchaStore'
+import { issueAccountDeletionCancelToken } from '~~/server/utils/accountDeletionToken'
+import { revokeOtherAuthSessions } from '~~/server/utils/auth-session'
+import { resolveSiteOrigin } from '~~/server/utils/siteOrigin'
 
-// 注销确认：邮箱验证码通过后进入 30 天宽限期（期间登录会自动撤销）
+// 注销确认：邮箱验证码通过后进入 30 天宽限期（宽限期内不能登录，只能凭确认邮件里的撤销链接恢复）
 const GRACE_DAYS = 30
 
 export default defineEventHandler(async (event) => {
@@ -63,7 +66,8 @@ export default defineEventHandler(async (event) => {
     })
     .where(eq(users.id, user.id))
 
-  // 发「注销申请已受理」通知邮件（失败不影响注销本身）
+  // 确认邮件是宽限期内唯一的撤销入口：发送失败则回滚申请，保持账号可用
+  let emailSent = false
   try {
     const [row] = await db
       .select({ email: users.email, username: users.username })
@@ -74,15 +78,43 @@ export default defineEventHandler(async (event) => {
       const { SmtpService } = await import('~~/server/services/smtpService')
       const smtp = SmtpService.getInstance()
       await smtp.initializeSmtpConfig()
-      await smtp.renderAndSend(row.email, 'account.deletion.scheduled', {
-        username: row.username,
-        graceDays: GRACE_DAYS,
-        scheduledAt: scheduled.toLocaleString('zh-CN', { hour12: false })
-      })
+      const cancelToken = issueAccountDeletionCancelToken(user.id, now.getTime())
+      const cancelUrl = cancelToken
+        ? `${resolveSiteOrigin(event, 'delete-account')}/cancel-account-deletion?token=${encodeURIComponent(cancelToken)}`
+        : ''
+      emailSent = cancelUrl
+        ? await smtp.renderAndSend(row.email, 'account.deletion.scheduled', {
+            username: row.username,
+            graceDays: GRACE_DAYS,
+            scheduledAt: scheduled.toLocaleString('zh-CN', { hour12: false }),
+            cancelLinkExpire: '30 天',
+            actionUrl: cancelUrl,
+            actionText: '撤销注销申请'
+          })
+        : false
     }
   } catch (error: any) {
     console.error('发送注销受理邮件失败:', error)
   }
+  if (!emailSent) {
+    const rollbackAt = getServerDate()
+    await db
+      .update(users)
+      .set({
+        status: 'active',
+        deletionRequestedAt: null,
+        deletionScheduledAt: null,
+        statusChangedAt: rollbackAt,
+        updatedAt: rollbackAt
+      })
+      .where(eq(users.id, user.id))
+    throw createApiError(500, 'DELETE_ACCOUNT_EMAIL_FAILED', '注销确认邮件发送失败，注销申请未生效，请稍后重试')
+  }
+
+  // 确认邮件已发出，宽限期生效：撤销该账号全部登录会话（含当前会话），之后只能凭邮件里的撤销链接恢复
+  await revokeOtherAuthSessions(user.id, null, 'account_deletion_requested').catch((error) => {
+    console.error('撤销注销账号会话失败:', error)
+  })
 
   return { success: true, graceDays: GRACE_DAYS, scheduledAt: scheduled.toISOString() }
 })

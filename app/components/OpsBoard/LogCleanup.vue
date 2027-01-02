@@ -136,29 +136,29 @@ async function doDelete() {
 .lc-form { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
 .lc-field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--ob-muted); }
 .lc-input {
-  width: 110px; background: var(--ob-card-2); color: var(--ob-text);
-  border: 1px solid var(--ob-border); border-radius: 8px; padding: 6px 10px; font-size: 13px;
+  width: 110px; background: var(--bg-primary-40); color: var(--text-primary);
+  border: 1px solid var(--border-secondary); border-radius: var(--radius-xl); padding: 6px 10px; font-size: 13px;
 }
-.lc-input:focus { outline: none; border-color: #3b82f6; }
+.lc-input:focus { outline: none; border-color: var(--primary); }
 .lc-result {
-  margin-top: 14px; background: var(--ob-card-2); border: 1px solid var(--ob-border);
-  border-radius: 9px; padding: 12px 14px;
+  margin-top: 14px; background: var(--bg-tertiary-40); border: 1px solid var(--border-secondary);
+  border-radius: var(--radius-xl); padding: 12px 14px;
 }
-.lc-result-real { border-color: rgba(248, 113, 113, .35); }
-.lc-result-title { font-size: 12px; font-weight: 600; color: var(--ob-cyan); margin-bottom: 10px; }
-.lc-result-real .lc-result-title { color: var(--ob-green); }
+.lc-result-real { border-color: var(--error-border); }
+.lc-result-title { font-size: 12px; font-weight: 700; color: var(--primary); margin-bottom: 10px; }
+.lc-result-real .lc-result-title { color: var(--success); }
 .lc-note { margin: 8px 0 0; font-size: 11px; color: var(--ob-muted); }
 .lc-error {
-  margin-top: 12px; font-size: 12px; color: var(--ob-red);
-  background: rgba(248, 113, 113, .08); border: 1px solid rgba(248, 113, 113, .25);
+  margin-top: 12px; font-size: 12px; color: var(--error);
+  background: var(--error-10); border: 1px solid var(--error-20);
   border-radius: 8px; padding: 8px 12px;
 }
 .lc-actions {
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-  margin-top: 14px; border-top: 1px solid var(--ob-border); padding-top: 14px;
+  margin-top: 14px; border-top: 1px solid var(--border-secondary); padding-top: 14px;
 }
-.lc-danger { color: #ffb4b4; border-color: rgba(248, 113, 113, .35); }
-.lc-danger:hover { border-color: var(--ob-red); }
-.lc-confirm-text { font-size: 12px; color: var(--ob-amber); flex: 1; min-width: 180px; }
+.lc-danger { color: var(--error); border-color: var(--error-border); }
+.lc-danger:hover { border-color: var(--error); }
+.lc-confirm-text { font-size: 12px; color: var(--warning); flex: 1; min-width: 180px; }
 .lc-hint { margin: 12px 0 0; font-size: 11px; color: var(--ob-muted); opacity: .8; }
 </style>

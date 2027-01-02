@@ -3,7 +3,7 @@ import { usePermissions } from '~/composables/usePermissions'
 
 export default defineNuxtRouteMiddleware(async (to, from) => {
   const { isAuthenticated, initAuth, user } = useAuth()
-  const publicRoutes = ['/login', '/', '/auth/error', '/forgot-password', '/reset-password']
+  const publicRoutes = ['/login', '/', '/auth/error', '/forgot-password', '/reset-password', '/cancel-account-deletion']
 
   // 客户端初始化认证状态
   if (import.meta.client) {

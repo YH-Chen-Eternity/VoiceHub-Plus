@@ -83,8 +83,8 @@ export function loadJwtSecretOrFail(): string {
  */
 export class JWTEnhanced {
   private static readonly JWT_SECRET = loadJwtSecretOrFail()
-  private static readonly TOKEN_EXPIRES = '6h'
-  private static readonly REFRESH_THRESHOLD = 0
+  private static readonly TOKEN_EXPIRES = '7d'
+  private static readonly REFRESH_THRESHOLD = 24 * 60 * 60
 
   static hasCurrentTokenVersion(
     payload: { tokenVersion?: unknown } | null | undefined,

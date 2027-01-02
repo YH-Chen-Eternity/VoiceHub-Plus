@@ -59,13 +59,13 @@ const rows = computed(() => {
 <style scoped>
 .ban-head-right { display: flex; align-items: center; gap: 8px; }
 .ban-count {
-  background: rgba(248, 113, 113, .12); color: var(--ob-red);
-  border: 1px solid rgba(248, 113, 113, .28); padding: 1px 9px;
+  background: var(--error-10); color: var(--error);
+  border: 1px solid var(--error-20); padding: 1px 9px;
 }
 .ban-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 9px; }
-.ban-row { background: var(--ob-card-2); border: 1px solid var(--ob-border); border-radius: 8px; padding: 9px 11px; }
+.ban-row { background: var(--bg-tertiary-40); border: 1px solid var(--border-secondary); border-radius: var(--radius-xl); padding: 9px 11px; }
 .ban-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.ban-ip { font-size: 13px; font-weight: 600; color: #ffb4b4; font-variant-numeric: tabular-nums; }
+.ban-ip { font-size: 13px; font-weight: 700; color: var(--error); font-variant-numeric: tabular-nums; }
 .ban-time { font-size: 10px; color: var(--ob-muted); flex-shrink: 0; }
 .ban-bottom { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 5px; }
 .ban-reason { font-size: 11px; color: var(--ob-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }

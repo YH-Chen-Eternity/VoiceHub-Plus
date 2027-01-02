@@ -120,7 +120,7 @@ export default defineEventHandler(async (event) => {
       httpOnly: true,
       secure: isSecureRequest(event),
       sameSite: 'lax',
-      maxAge: 60 * 60 * 6,
+      maxAge: 60 * 60 * 24 * 7,
       path: '/'
     })
 

@@ -1,27 +1,22 @@
-// Copyright (C) 2026 YH-Chen
-//
-// This file is part of VoiceHub-Plus (an unofficial community edition),
-// based on VoiceHub <https://github.com/laoshuikaixue/VoiceHub>.
-//
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program. If not, see <https://www.gnu.org/licenses/>.
+/**
+ * VoiceHub-Plus — 非官方社区版（基于 laoshuikaixue/VoiceHub，GPL-3.0）
+ * Copyright (C) 2026 YH-Chen-Eternity
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * 本文件为社区版新增代码；完整许可证见仓库根目录 LICENSE。
+ */
+
 import { eq } from 'drizzle-orm'
 import { db } from '~/drizzle/db'
 import { users } from '~/drizzle/schema'
-import { createApiError } from '~~/server/utils/apiError'
-
 import { getServerDate } from '~~/server/utils/serverTime'
-// 撤销注销申请（登录时也会自动撤销）；reason 用于邮件说明撤销来源
+
+/**
+ * 撤销自助注销申请，把账号恢复为 active。
+ *
+ * 宽限期内账号不可登录，唯一撤销入口是确认邮件里的限时撤销链接
+ * （公开接口 `/api/auth/cancel-account-deletion`）。reason 用于撤销通知邮件说明来源。
+ */
 export async function cancelAccountDeletion(userId: number, reason = '用户主动撤销') {
   const now = getServerDate()
   const [row] = await db
@@ -57,10 +52,3 @@ export async function cancelAccountDeletion(userId: number, reason = '用户主�
     }
   }
 }
-
-export default defineEventHandler(async (event) => {
-  const user = event.context.user
-  if (!user) throw createApiError(401, 'AUTH_UNAUTHORIZED_ACCESS', '未授权访问')
-  await cancelAccountDeletion(user.id)
-  return { success: true }
-})

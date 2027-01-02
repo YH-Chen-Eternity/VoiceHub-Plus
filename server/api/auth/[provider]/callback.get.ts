@@ -381,6 +381,12 @@ async function handleUserLoginOrBind(
         `/auth/error?code=ACCOUNT_PENDING_APPROVAL&message=${encodeURIComponent('账号待管理员审核，请耐心等待')}`
       )
     }
+    if (user.status === 'pending_deletion') {
+      return sendRedirect(
+        event,
+        `/auth/error?code=ACCOUNT_PENDING_DELETION&message=${encodeURIComponent('该账号已申请注销，宽限期内不能登录；如需恢复请使用注销确认邮件中的撤销链接')}`
+      )
+    }
     if (user.status !== 'active') {
       return sendRedirect(
         event,

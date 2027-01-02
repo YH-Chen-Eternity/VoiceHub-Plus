@@ -29,23 +29,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
       </div>
     </div>
 
-    <!-- 已处于宽限期 -->
-    <div v-if="state.pending" class="space-y-3">
-      <div class="rounded-xl border border-warning-40 bg-warning-10 px-4 py-3 text-xs text-warning-200">
-        {{ t.deleteAccount.grace(formattedScheduledAt) }}
-      </div>
-      <button
-        class="inline-flex items-center gap-2 rounded-xl border border-border-secondary bg-bg-primary-40 px-4 py-2.5 text-xs font-bold text-text-secondary transition-all hover:bg-bg-tertiary disabled:opacity-50"
-        :disabled="submitting"
-        type="button"
-        @click="cancelDeletion"
-      >
-        <Undo2 :size="14" /> {{ t.deleteAccount.cancelButton }}
-      </button>
-    </div>
-
-    <!-- 正常状态：两步验证 -->
-    <div v-else class="max-w-md space-y-3">
+    <!-- 两步验证 -->
+    <div class="max-w-md space-y-3">
       <p class="text-xs text-text-secondary">
         {{ t.deleteAccount.intro }}
       </p>
@@ -91,28 +76,19 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 </template>
 
 <script setup>
-import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
-import { Mail, RefreshCw, Undo2, UserX } from '@lucide/vue'
+import { onMounted, onBeforeUnmount, ref } from 'vue'
+import { Mail, RefreshCw, UserX } from '@lucide/vue'
 import { useNewUi } from '~/composables/useNewUi'
 
 const t = useNewUi()
 const { showToast } = useToast()
-const state = ref({ pending: false, hasEmail: false, scheduledAt: null })
+const state = ref({ pending: false, hasEmail: false })
 const code = ref('')
 const maskedEmail = ref('')
 const sending = ref(false)
 const submitting = ref(false)
 const countdown = ref(0)
 let timer = null
-
-const formattedScheduledAt = computed(() => {
-  if (!state.value.scheduledAt) return '—'
-  try {
-    return new Date(state.value.scheduledAt).toLocaleString('zh-CN', { hour12: false })
-  } catch {
-    return String(state.value.scheduledAt)
-  }
-})
 
 const startCountdown = () => {
   countdown.value = 60
@@ -130,7 +106,7 @@ const startCountdown = () => {
 const load = async () => {
   try {
     const res = await $fetch('/api/user/delete-account')
-    state.value = { pending: false, hasEmail: false, scheduledAt: null, ...(res?.data || {}) }
+    state.value = { pending: false, hasEmail: Boolean(res?.data?.hasEmail) }
   } catch (error) {
     console.error('获取注销状态失败:', error)
   }
@@ -156,7 +132,9 @@ const confirmDeletion = async () => {
     await $fetch('/api/user/delete-account/confirm', { method: 'POST', body: { code: code.value.trim() } })
     showToast?.(t.value.deleteAccount.confirmed, 'success')
     code.value = ''
-    await load()
+    // 进入宽限期后当前登录态仍有效到下一次请求，直接登出并引导去登录页看提示
+    await $fetch('/api/auth/logout', { method: 'POST' }).catch(() => {})
+    await navigateTo('/login')
   } catch (error) {
     showToast?.(error?.data?.message || t.value.deleteAccount.failed, 'error')
   } finally {
@@ -164,18 +142,6 @@ const confirmDeletion = async () => {
   }
 }
 
-const cancelDeletion = async () => {
-  submitting.value = true
-  try {
-    await $fetch('/api/user/delete-account/cancel', { method: 'POST' })
-    showToast?.(t.value.deleteAccount.cancelSuccess, 'success')
-    await load()
-  } catch (error) {
-    showToast?.(error?.data?.message || t.value.deleteAccount.cancelFailed, 'error')
-  } finally {
-    submitting.value = false
-  }
-}
 
 onMounted(load)
 onBeforeUnmount(() => { if (timer) clearInterval(timer) })

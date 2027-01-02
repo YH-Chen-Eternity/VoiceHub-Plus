@@ -254,7 +254,7 @@ export default defineEventHandler(async (event) => {
       httpOnly: true,
       secure: isSecure,
       sameSite: 'lax',
-      maxAge: 60 * 60 * 6, // 6小时
+      maxAge: 60 * 60 * 24 * 7, // 7天
       path: '/'
     })
 

@@ -49,7 +49,7 @@
               <span class="tq-rank-value">{{ formatBytes(it.value) }}</span>
             </div>
             <div class="ob-bar tq-rank-track">
-              <div class="ob-bar-fill" :style="{ width: rankPct(it.value) + '%', background: '#22d3ee' }" />
+              <div class="ob-bar-fill" :style="{ width: rankPct(it.value) + '%', background: 'var(--info)' }" />
             </div>
           </li>
         </ul>
@@ -83,7 +83,7 @@ const quotaRemaining = computed(() => toNumber(quota.value.remaining, Math.max(0
 const quotaPct = computed(() =>
   quotaTotal.value > 0 ? Math.min(100, Math.max(0, (quotaUsed.value / quotaTotal.value) * 100)) : 0
 )
-const quotaColor = computed(() => (quotaPct.value >= 90 ? '#f87171' : quotaPct.value >= 70 ? '#fbbf24' : '#34d399'))
+const quotaColor = computed(() => (quotaPct.value >= 90 ? 'var(--error)' : quotaPct.value >= 70 ? 'var(--warning)' : 'var(--success)'))
 const quotaText = computed(() =>
   quotaTotal.value > 0
     ? `${formatBytes(quotaTotal.value)} / ${formatBytes(quotaUsed.value)} / ${formatBytes(quotaRemaining.value)}`
@@ -107,13 +107,13 @@ const rankPct = (v) => Math.max(2, (Math.abs(toNumber(v)) / rankMax.value) * 100
 </script>
 
 <style scoped>
-.tq-box { background: var(--ob-card-2); border: 1px solid var(--ob-border); border-radius: 9px; padding: 12px 14px; }
+.tq-box { background: var(--bg-tertiary-40); border: 1px solid var(--border-secondary); border-radius: var(--radius-xl); padding: 12px 14px; }
 .tq-official { font-size: 12px; color: var(--ob-muted); margin: 14px 0; }
 .tq-off { color: var(--ob-amber); }
-.tq-quota { border-top: 1px solid var(--ob-border); padding-top: 12px; }
+.tq-quota { border-top: 1px solid var(--border-secondary); padding-top: 12px; }
 .tq-bar { margin-top: 10px; }
 .tq-quota-foot { margin-top: 6px; }
-.tq-rank { border-top: 1px solid var(--ob-border); margin-top: 14px; padding-top: 12px; }
+.tq-rank { border-top: 1px solid var(--border-secondary); margin-top: 14px; padding-top: 12px; }
 .tq-rank-title { margin-bottom: 10px; }
 .tq-rank-empty { padding: 8px 0; }
 .tq-rank-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }

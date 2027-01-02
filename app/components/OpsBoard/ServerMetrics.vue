@@ -13,12 +13,12 @@
         <div class="sm-box">
           <div class="ob-mini-label">CPU 使用率</div>
           <div class="ob-mini-value">{{ cpuText }}</div>
-          <div class="ob-bar"><div class="ob-bar-fill" :style="{ width: pct(cpuRaw) + '%', background: '#3b82f6' }" /></div>
+          <div class="ob-bar"><div class="ob-bar-fill" :style="{ width: pct(cpuRaw) + '%', background: 'var(--primary)' }" /></div>
         </div>
         <div class="sm-box">
           <div class="ob-mini-label">内存使用率</div>
           <div class="ob-mini-value">{{ memText }}</div>
-          <div class="ob-bar"><div class="ob-bar-fill" :style="{ width: pct(memRaw) + '%', background: '#a78bfa' }" /></div>
+          <div class="ob-bar"><div class="ob-bar-fill" :style="{ width: pct(memRaw) + '%', background: 'var(--color-indigo)' }" /></div>
         </div>
         <div class="sm-box">
           <div class="ob-mini-label">网络下行</div>
@@ -37,7 +37,7 @@
           :series="chart.series"
           :labels="chart.labels"
           :height="120"
-          :colors="['#3b82f6', '#a78bfa']"
+          :colors="['var(--primary)', 'var(--color-indigo)']"
           empty-text="暂无时序数据"
           aria-label="服务器资源时序图"
         />
@@ -69,11 +69,11 @@ const chart = computed(() => toChart(m.value?.series, { names: ['CPU', '内存']
 
 <style scoped>
 .sm-box {
-  background: var(--ob-card-2); border: 1px solid var(--ob-border);
-  border-radius: 9px; padding: 12px 14px;
+  background: var(--bg-tertiary-40); border: 1px solid var(--border-secondary);
+  border-radius: var(--radius-xl); padding: 12px 14px;
 }
 .sm-box .ob-bar { margin-top: 10px; }
 .sm-rate { font-size: 17px; }
-.sm-chart { margin-top: 16px; border-top: 1px solid var(--ob-border); padding-top: 12px; }
+.sm-chart { margin-top: 16px; border-top: 1px solid var(--border-secondary); padding-top: 12px; }
 .sm-chart-title { margin-bottom: 4px; }
 </style>

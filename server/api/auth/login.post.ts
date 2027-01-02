@@ -176,27 +176,20 @@ export default defineEventHandler(async (event) => {
     }
 
     // 检查用户状态 (移到2FA之前，防止已退学用户进行2FA验证)
-    if (['withdrawn', 'merged', 'graduate', 'banned', 'pending', 'rejected'].includes(user.status)) {
+    if (['withdrawn', 'graduate', 'banned', 'pending', 'rejected', 'pending_deletion'].includes(user.status)) {
       await recordLoginAttempt(event, { username: body.username, result: 'status_rejected', detail: user.status })
     }
     if (user.status === 'withdrawn') {
       throw createApiError(403, 'AUTH_ACCOUNT_WITHDRAWN', '该账号已退学，限制访问')
-    } else if (user.status === 'merged') {
-      // 重复注册清理：该账号已被合并进同名的原账号，引导用原账号登录
-      throw createApiError(
-        403,
-        'AUTH_ACCOUNT_MERGED',
-        '该账号已合并到你的原账号，请用原账号登录（忘记密码可用邮箱重置）'
-      )
     } else if (user.status === 'graduate') {
       throw createApiError(403, 'AUTH_ACCOUNT_GRADUATED', '该账号已毕业，限制访问')
     } else if (user.status === 'pending') {
       throw createApiError(403, 'AUTH_USER_PENDING_APPROVAL', '账号待管理员审核，请耐心等待')
     } else if (user.status === 'rejected') {
       throw createApiError(403, 'AUTH_ACCOUNT_CURRENTLY_UNAVAILABLE', '该账号当前不可用')
+    } else if (user.status === 'pending_deletion') {
+      throw createApiError(403, 'AUTH_ACCOUNT_PENDING_DELETION', '该账号已申请注销，宽限期内不能登录；如需恢复请使用注销确认邮件中的撤销链接')
     }
-    // pending_deletion（自助注销宽限期）：允许登录 —— 登录即视为"回来了"，稍后自动撤销注销
-    const deletionPending = user.status === 'pending_deletion'
 
     // 普通登录不延续绑定流程，避免残留绑定令牌被后续 2FA 校验意外消费
     deleteCookie(event, 'binding-token')
@@ -237,12 +230,6 @@ export default defineEventHandler(async (event) => {
       }
     }
 
-    // 宽限期内登录 → 自动撤销注销申请（30 天没登录才会被真正清理）
-    if (deletionPending) {
-      const { cancelAccountDeletion } = await import('~~/server/api/user/delete-account/cancel.post')
-      await cancelAccountDeletion(user.id, '宽限期内登录了本站').catch((err) => console.error('撤销注销失败:', err))
-    }
-
     await recordLoginAttempt(event, { username: body.username, result: 'success' })
     await recordLoginSuccess(body.username, clientIp)
 
@@ -280,7 +267,7 @@ export default defineEventHandler(async (event) => {
       httpOnly: true,
       secure: isSecure,
       sameSite: 'lax',
-      maxAge: 60 * 60 * 6, // 6小时
+      maxAge: 60 * 60 * 24 * 7, // 7天
       path: '/'
     })
 
@@ -300,8 +287,6 @@ export default defineEventHandler(async (event) => {
 
     return {
       success: true,
-      // 本次登录顺带撤销了注销申请时告诉前端，便于提示用户
-      deletionCancelled: deletionPending,
       user: {
         id: user.id,
         username: user.username,

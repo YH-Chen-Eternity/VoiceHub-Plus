@@ -150,27 +150,17 @@ cd <部署目录> && docker compose up -d voicehub
 > **按文件去重后共 32 个修改文件**。§4.5 列出的两个是新增工具文件，放在这里是为了说明
 > 它们与管理员接口改动的关联，不重复计入 32。
 
-### 4.1 登录态：7 天 → 6 小时
+### 4.1 登录态有效期：沿用上游 7 天
 
-统一把 JWT、Cookie、数据库会话的有效期从 7 天改为 6 小时，并取消自动续期。
+按用户 2027-01-02 要求，登录会话有效期恢复上游策略：JWT、Cookie、数据库会话均为 7 天，保留 24 小时自动续期；不再对特定账号状态做额外放行。
 
-| 文件 | 改了什么 | 作用 |
+| 文件 | 改动 | 作用 |
 |---|---|---|
-| `server/utils/jwt-enhanced.ts` | `TOKEN_EXPIRES: '7d' → '6h'`；`REFRESH_THRESHOLD: 24h → 0` | 登录态最长 6 小时；阈值为 0 表示不再自动续期，到点必须重新登录 |
-| `server/utils/auth-session.ts` | `AUTH_SESSION_MAX_AGE_SECONDS: 7d → 6h` | 数据库 `auth_sessions.expiresAt` 与 JWT 对齐，避免「JWT 过期但会话仍有效」 |
-| `server/middleware/auth.ts` | 续期 Cookie `maxAge` 改为 6h | 中间件即使签发新 Cookie，也不会把有效期拉回 7 天 |
-| `server/api/auth/login.post.ts` | 登录 Cookie `maxAge` 改为 6h | 账密登录入口对齐 |
-| `server/api/auth/2fa/verify.post.ts` | 2FA 完成后的 Cookie 改为 6h | 两步验证入口对齐 |
-| `server/api/auth/[provider]/callback.get.ts` | OAuth 回调 Cookie 改为 6h | 第三方登录入口对齐 |
-| `server/api/auth/bind.post.ts` | 绑定第三方账号后的 Cookie 改为 6h | 绑定流程对齐 |
-| `server/api/auth/change-password.post.ts` | 改密后的 Cookie 改为 6h | 改密后重新签发的会话不再回到 7 天 |
-| `server/api/auth/oauth-register.post.ts` | OAuth 注册后的 Cookie 改为 6h | 注册即登录入口对齐 |
-| `server/api/auth/register.post.ts` | 普通注册后的 Cookie 改为 6h | 注册即登录入口对齐 |
-| `server/api/auth/set-initial-password.post.ts` | 首次设密后的 Cookie 改为 6h | 首次登录入口对齐 |
-| `server/api/auth/webauthn/login/verify.post.ts` | WebAuthn 登录后的 Cookie 改为 6h | 生物识别/安全密钥入口对齐 |
+| `server/utils/jwt-enhanced.ts` | `TOKEN_EXPIRES: '7d'`；`REFRESH_THRESHOLD: 24h` | 与上游一致，剩余 24 小时内自动续期 |
+| `server/utils/auth-session.ts` | `AUTH_SESSION_MAX_AGE_SECONDS: 7d` | 数据库会话与 JWT 对齐 |
+| `server/middleware/auth.ts` 与各登录入口 | Cookie `maxAge` 7 天 | 统一到上游口径 |
 
-**影响**：所有用户（含管理员）每 6 小时需要重新登录一次；切镜像后旧 7 天 token
-仍能用到自身过期，但新登录一律 6 小时。该改动用于缩小 Cookie/Token 泄露后的可用窗口。
+**说明**：社区版的恢复邮箱唯一/合并账号、自助注销宽限期等数据模型仍保留在库表与后台接口中，但登录与鉴权中间件只放行 `active` 状态（与上游一致）；处于 `pending_deletion`、`merged` 等状态的账号不能登录。自助注销改为「宽限期保留 + 不解锁登录 + 邮件撤销链接」：确认注销后撤销全部登录会话，撤销只能通过确认邮件中的限时链接（30 天，绑定申请时间，重新申请后旧链接失效），公开接口 `/api/auth/cancel-account-deletion` 与页面 `/cancel-account-deletion` 承接；后台审核页仍可撤销或立即清理。原文中「7 天 → 6 小时、关闭续期」的记录已随本次恢复失效。
 
 ### 4.2 密码流程接入 Turnstile
 
@@ -283,7 +273,7 @@ GET  /api/admin/replay-requests
 
 ## 六、行为变化与运维影响
 
-1. **所有人 6 小时重新登录**：这是有意收窄会话窗口，不是故障。
+1. **登录会话有效期 7 天**：沿用上游策略（保留 24 小时自动续期）。
 2. **密码流程需要 Turnstile**：生产已启用 Turnstile；忘记密码/重置/改密页面会出现验证组件。
    如果 Cloudflare Turnstile 故障，这三个流程会失败，但登录/浏览不受影响。
 3. **注册待审不再有群消息**：管理员需看站内通知或用户管理页。
@@ -1269,3 +1259,18 @@ DELETE FROM auth_sessions WHERE login_method = 'legacy';
 - 社区版登录/2FA/通行密钥保留原有风控、登录提醒与登录尝试记录，同时接入上游 `revokeReplacedAuthSession`。
 - 删除上游已废弃的 `server/utils/auth.ts`、`server/utils/astrbot-share-link.ts`；测试夹具补齐社区版模块（accountNotifications、loginAttempt、rolePages 等）。
 - 版本 2027.1.2.1，迁移无变化（101），`pnpm test` 1506 项全过，服务端类型检查通过，`drizzle-kit check` 通过。
+
+### 11.13 运维看板统一为 VoiceHub 主题样式（2027-01-02）
+
+- 运维看板不再写死雷池深色配色：`OpsBoard/Shell.vue` 将 `--ob-*` 变量映射到站点主题令牌（`--bg-primary`、`--bg-secondary`、`--text-primary`、`--border-secondary`、`--primary` 等），卡片圆角、阴影、按钮与分段标签样式同后台其它页面，并自动跟随 ClassicDark / ClassicLight / ModernLight 主题。
+- 指标卡、Top 列表、在线人数、图表、服务器指标、流量配额、雷池状态、封禁名单与日志清理中的硬编码颜色全部改为主题变量；图表系列色改用 CSS 变量；页面不再用 `bodyAttrs` 覆盖整页背景。
+- 标题区改为 VoiceHub 图标风格（lucide `Gauge` / `RefreshCw`），顶栏定时刷新与时间范围切换保持原功能。
+- 新增 `tests/frontend/opsBoard-ui.test.ts` 4 项静态守卫：不残留旧深色配色、Shell 变量映射、页面无 `bodyAttrs`、图表色使用主题变量。
+
+### 11.14 自助注销改为邮件撤销链接（2027-01-02）
+
+- 宽限期保留（30 天），但宽限期内账号不能登录：`pending_deletion` 在登录接口、鉴权中间件与 OAuth 回调都返回「宽限期内不能登录」并提示使用确认邮件中的撤销链接。
+- 注销确认邮件改用 `actionUrl` 按钮（「撤销注销申请」）附带限时撤销链接（30 天，`accountDeletionToken` 绑定 `userId` 与 `deletionRequestedAt`，重新申请后旧链接失效）；确认注销后撤销该账号全部登录会话。邮件发送失败则回滚注销申请，避免账号被锁且没有撤销入口。
+- 新增公开接口 `POST /api/auth/cancel-account-deletion`（公开 API 白名单）与页面 `/cancel-account-deletion`：凭令牌把账号恢复为 `active` 并吊销全部登录会话；删除原登录态撤销接口 `cancel.post.ts`，`cancelAccountDeletion` 抽到 `server/utils/accountDeletion.ts`。
+- 注销状态查询接口只返回 `hasEmail`；账号页去掉宽限期内的撤销区块，确认注销后自动登出并提示查看邮件；后台审核页文案同步。确认邮箱不可用时返回 `DELETE_ACCOUNT_EMAIL_FAILED`。
+- 新增 `tests/server/account-deletion-token.test.ts` 5 项：令牌签发/校验、篡改拒绝、过期失效、与登录令牌密钥隔离、公开路由仅 POST。

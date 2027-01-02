@@ -25,12 +25,7 @@ export default defineEventHandler(async (event) => {
   if (!user) throw createApiError(401, 'AUTH_UNAUTHORIZED_ACCESS', '未授权访问')
 
   const [row] = await db
-    .select({
-      status: users.status,
-      email: users.email,
-      deletionRequestedAt: users.deletionRequestedAt,
-      deletionScheduledAt: users.deletionScheduledAt
-    })
+    .select({ email: users.email })
     .from(users)
     .where(eq(users.id, user.id))
     .limit(1)
@@ -38,10 +33,7 @@ export default defineEventHandler(async (event) => {
   return {
     success: true,
     data: {
-      pending: row?.status === 'pending_deletion',
-      hasEmail: Boolean(row?.email),
-      requestedAt: row?.deletionRequestedAt || null,
-      scheduledAt: row?.deletionScheduledAt || null
+      hasEmail: Boolean(row?.email)
     }
   }
 })
